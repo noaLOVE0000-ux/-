@@ -1,0 +1,434 @@
+[
+ {
+  "chapter_id": 1000,
+  "name": "序章 私たち、μ'sです♪ ―2年生―",
+  "scenarios": 3,
+  "lines": 54,
+  "voiced_lines": 54,
+  "text_only_lines": 0,
+  "file": "text/chapter_1000.json"
+ },
+ {
+  "chapter_id": 1,
+  "name": "1章 私たち、μ'sです♪ ―1年生―",
+  "scenarios": 3,
+  "lines": 73,
+  "voiced_lines": 73,
+  "text_only_lines": 0,
+  "file": "text/chapter_0001.json"
+ },
+ {
+  "chapter_id": 2,
+  "name": "2章 私たち、μ'sです♪ ―3年生―",
+  "scenarios": 3,
+  "lines": 89,
+  "voiced_lines": 88,
+  "text_only_lines": 1,
+  "file": "text/chapter_0002.json"
+ },
+ {
+  "chapter_id": 3,
+  "name": "3章 広いところで練習したーーい！！",
+  "scenarios": 3,
+  "lines": 81,
+  "voiced_lines": 80,
+  "text_only_lines": 1,
+  "file": "text/chapter_0003.json"
+ },
+ {
+  "chapter_id": 4,
+  "name": "4章 μ's、突撃インタビュー！？",
+  "scenarios": 3,
+  "lines": 85,
+  "voiced_lines": 80,
+  "text_only_lines": 5,
+  "file": "text/chapter_0004.json"
+ },
+ {
+  "chapter_id": 5,
+  "name": "5章 生徒会のお手伝い",
+  "scenarios": 3,
+  "lines": 93,
+  "voiced_lines": 87,
+  "text_only_lines": 6,
+  "file": "text/chapter_0005.json"
+ },
+ {
+  "chapter_id": 6,
+  "name": "6章 花陽のダイエット大作戦！",
+  "scenarios": 3,
+  "lines": 85,
+  "voiced_lines": 84,
+  "text_only_lines": 1,
+  "file": "text/chapter_0006.json"
+ },
+ {
+  "chapter_id": 7,
+  "name": "7章 海未のいないμ's",
+  "scenarios": 3,
+  "lines": 88,
+  "voiced_lines": 87,
+  "text_only_lines": 1,
+  "file": "text/chapter_0007.json"
+ },
+ {
+  "chapter_id": 8,
+  "name": "8章 スクフェスに参加しよう♪",
+  "scenarios": 3,
+  "lines": 71,
+  "voiced_lines": 71,
+  "text_only_lines": 0,
+  "file": "text/chapter_0008.json"
+ },
+ {
+  "chapter_id": 9,
+  "name": "9章 練習が出来ない日",
+  "scenarios": 4,
+  "lines": 196,
+  "voiced_lines": 196,
+  "text_only_lines": 0,
+  "file": "text/chapter_0009.json"
+ },
+ {
+  "chapter_id": 10,
+  "name": "10章 夏祭り！/希の占い",
+  "scenarios": 4,
+  "lines": 191,
+  "voiced_lines": 191,
+  "text_only_lines": 0,
+  "file": "text/chapter_0010.json"
+ },
+ {
+  "chapter_id": 11,
+  "name": "11章 食べ物が美味しい季節です♪",
+  "scenarios": 4,
+  "lines": 203,
+  "voiced_lines": 203,
+  "text_only_lines": 0,
+  "file": "text/chapter_0011.json"
+ },
+ {
+  "chapter_id": 12,
+  "name": "12章 スクフェス開催直前！",
+  "scenarios": 4,
+  "lines": 232,
+  "voiced_lines": 232,
+  "text_only_lines": 0,
+  "file": "text/chapter_0012.json"
+ },
+ {
+  "chapter_id": 13,
+  "name": "13章 スクールアイドルフェスティバル",
+  "scenarios": 4,
+  "lines": 193,
+  "voiced_lines": 193,
+  "text_only_lines": 0,
+  "file": "text/chapter_0013.json"
+ },
+ {
+  "chapter_id": 14,
+  "name": "14章 和菓子だーいすき！",
+  "scenarios": 4,
+  "lines": 208,
+  "voiced_lines": 208,
+  "text_only_lines": 0,
+  "file": "text/chapter_0014.json"
+ },
+ {
+  "chapter_id": 15,
+  "name": "15章 冬を楽しもう！",
+  "scenarios": 4,
+  "lines": 215,
+  "voiced_lines": 215,
+  "text_only_lines": 0,
+  "file": "text/chapter_0015.json"
+ },
+ {
+  "chapter_id": 16,
+  "name": "16章 仲良し山登り/恐怖の定期テスト",
+  "scenarios": 4,
+  "lines": 236,
+  "voiced_lines": 236,
+  "text_only_lines": 0,
+  "file": "text/chapter_0016.json"
+ },
+ {
+  "chapter_id": 17,
+  "name": "17章 ここが私たちのホーム",
+  "scenarios": 4,
+  "lines": 217,
+  "voiced_lines": 217,
+  "text_only_lines": 0,
+  "file": "text/chapter_0017.json"
+ },
+ {
+  "chapter_id": 18,
+  "name": "18章 アルパカ脱走！？/9人の軌跡",
+  "scenarios": 4,
+  "lines": 227,
+  "voiced_lines": 227,
+  "text_only_lines": 0,
+  "file": "text/chapter_0018.json"
+ },
+ {
+  "chapter_id": 19,
+  "name": "19章 雨が続く日は",
+  "scenarios": 4,
+  "lines": 241,
+  "voiced_lines": 241,
+  "text_only_lines": 0,
+  "file": "text/chapter_0019.json"
+ },
+ {
+  "chapter_id": 20,
+  "name": "20章 七夕の願い/夏の花火大会",
+  "scenarios": 4,
+  "lines": 231,
+  "voiced_lines": 231,
+  "text_only_lines": 0,
+  "file": "text/chapter_0020.json"
+ },
+ {
+  "chapter_id": 21,
+  "name": "21章 プールで遊ぼう！ 楽しもう♪",
+  "scenarios": 4,
+  "lines": 233,
+  "voiced_lines": 233,
+  "text_only_lines": 0,
+  "file": "text/chapter_0021.json"
+ },
+ {
+  "chapter_id": 22,
+  "name": "22章 音ノ木坂学院オープンキャンパス",
+  "scenarios": 4,
+  "lines": 231,
+  "voiced_lines": 231,
+  "text_only_lines": 0,
+  "file": "text/chapter_0022.json"
+ },
+ {
+  "chapter_id": 23,
+  "name": "23章 神社でお手伝い♪",
+  "scenarios": 4,
+  "lines": 228,
+  "voiced_lines": 228,
+  "text_only_lines": 0,
+  "file": "text/chapter_0023.json"
+ },
+ {
+  "chapter_id": 24,
+  "name": "24章 海未ちゃんを応援しよう！！",
+  "scenarios": 4,
+  "lines": 237,
+  "voiced_lines": 237,
+  "text_only_lines": 0,
+  "file": "text/chapter_0024.json"
+ },
+ {
+  "chapter_id": 25,
+  "name": "25章 メリークリスマス！！",
+  "scenarios": 4,
+  "lines": 229,
+  "voiced_lines": 229,
+  "text_only_lines": 0,
+  "file": "text/chapter_0025.json"
+ },
+ {
+  "chapter_id": 26,
+  "name": "26章 3人ユニットに挑戦です♪",
+  "scenarios": 4,
+  "lines": 234,
+  "voiced_lines": 234,
+  "text_only_lines": 0,
+  "file": "text/chapter_0026.json"
+ },
+ {
+  "chapter_id": 27,
+  "name": "27章 鬼のチョコだよ、バレンタイン！",
+  "scenarios": 4,
+  "lines": 240,
+  "voiced_lines": 240,
+  "text_only_lines": 0,
+  "file": "text/chapter_0027.json"
+ },
+ {
+  "chapter_id": 28,
+  "name": "28章 矢澤家、宇宙で一番のひなまつり",
+  "scenarios": 4,
+  "lines": 243,
+  "voiced_lines": 243,
+  "text_only_lines": 0,
+  "file": "text/chapter_0028.json"
+ },
+ {
+  "chapter_id": 29,
+  "name": "29章 新曲準備は合宿で",
+  "scenarios": 4,
+  "lines": 239,
+  "voiced_lines": 239,
+  "text_only_lines": 0,
+  "file": "text/chapter_0029.json"
+ },
+ {
+  "chapter_id": 30,
+  "name": "30章 真姫ちゃんのお世話！？",
+  "scenarios": 4,
+  "lines": 236,
+  "voiced_lines": 235,
+  "text_only_lines": 1,
+  "file": "text/chapter_0030.json"
+ },
+ {
+  "chapter_id": 31,
+  "name": "31章 縁の下の力持ち♪",
+  "scenarios": 4,
+  "lines": 237,
+  "voiced_lines": 235,
+  "text_only_lines": 2,
+  "file": "text/chapter_0031.json"
+ },
+ {
+  "chapter_id": 32,
+  "name": "32章 μ's VS A-RISE",
+  "scenarios": 4,
+  "lines": 220,
+  "voiced_lines": 220,
+  "text_only_lines": 0,
+  "file": "text/chapter_0032.json"
+ },
+ {
+  "chapter_id": 33,
+  "name": "33章 雪穂と亜里沙、とりかえっこ？",
+  "scenarios": 4,
+  "lines": 215,
+  "voiced_lines": 215,
+  "text_only_lines": 0,
+  "file": "text/chapter_0033.json"
+ },
+ {
+  "chapter_id": 34,
+  "name": "34章 穂むらのお店番、一週間！",
+  "scenarios": 4,
+  "lines": 221,
+  "voiced_lines": 221,
+  "text_only_lines": 0,
+  "file": "text/chapter_0034.json"
+ },
+ {
+  "chapter_id": 35,
+  "name": "35章 穂乃果のラブソング",
+  "scenarios": 4,
+  "lines": 231,
+  "voiced_lines": 231,
+  "text_only_lines": 0,
+  "file": "text/chapter_0035.json"
+ },
+ {
+  "chapter_id": 36,
+  "name": "36章 花陽ちゃんに弟子入りです！",
+  "scenarios": 4,
+  "lines": 232,
+  "voiced_lines": 232,
+  "text_only_lines": 0,
+  "file": "text/chapter_0036.json"
+ },
+ {
+  "chapter_id": 37,
+  "name": "37章 忘れてませんか、大掃除！！",
+  "scenarios": 4,
+  "lines": 243,
+  "voiced_lines": 243,
+  "text_only_lines": 0,
+  "file": "text/chapter_0037.json"
+ },
+ {
+  "chapter_id": 38,
+  "name": "38章 スクールアイドル日帰り旅行1",
+  "scenarios": 4,
+  "lines": 255,
+  "voiced_lines": 255,
+  "text_only_lines": 0,
+  "file": "text/chapter_0038.json"
+ },
+ {
+  "chapter_id": 39,
+  "name": "39章 スクールアイドル日帰り旅行2",
+  "scenarios": 4,
+  "lines": 258,
+  "voiced_lines": 258,
+  "text_only_lines": 0,
+  "file": "text/chapter_0039.json"
+ },
+ {
+  "chapter_id": 40,
+  "name": "40章 子猫のシュシュ",
+  "scenarios": 4,
+  "lines": 253,
+  "voiced_lines": 253,
+  "text_only_lines": 0,
+  "file": "text/chapter_0040.json"
+ },
+ {
+  "chapter_id": 41,
+  "name": "41章 母の日アイディア、募集中！",
+  "scenarios": 4,
+  "lines": 269,
+  "voiced_lines": 269,
+  "text_only_lines": 0,
+  "file": "text/chapter_0041.json"
+ },
+ {
+  "chapter_id": 42,
+  "name": "42章 燃えます、スポーツ大会！",
+  "scenarios": 4,
+  "lines": 244,
+  "voiced_lines": 244,
+  "text_only_lines": 0,
+  "file": "text/chapter_0042.json"
+ },
+ {
+  "chapter_id": 43,
+  "name": "43章 雨の日、ショッピングモールで",
+  "scenarios": 4,
+  "lines": 237,
+  "voiced_lines": 237,
+  "text_only_lines": 0,
+  "file": "text/chapter_0043.json"
+ },
+ {
+  "chapter_id": 44,
+  "name": "44章 いざ行かん！ 1泊2日の豪華旅行",
+  "scenarios": 4,
+  "lines": 235,
+  "voiced_lines": 235,
+  "text_only_lines": 0,
+  "file": "text/chapter_0044.json"
+ },
+ {
+  "chapter_id": 45,
+  "name": "45章 1日農業体験へレッツゴー♪",
+  "scenarios": 4,
+  "lines": 258,
+  "voiced_lines": 258,
+  "text_only_lines": 0,
+  "file": "text/chapter_0045.json"
+ },
+ {
+  "chapter_id": 46,
+  "name": "46章 希の秘密",
+  "scenarios": 4,
+  "lines": 264,
+  "voiced_lines": 263,
+  "text_only_lines": 1,
+  "file": "text/chapter_0046.json"
+ },
+ {
+  "chapter_id": 47,
+  "name": "47章 9人の奇跡",
+  "scenarios": 4,
+  "lines": 306,
+  "voiced_lines": 305,
+  "text_only_lines": 1,
+  "file": "text/chapter_0047.json"
+ }
+]
