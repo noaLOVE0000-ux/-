@@ -121,3 +121,16 @@ cache-name or lock-name changes).
   manifest were regenerated accordingly. Verified headlessly at 844x390
   (displayed game screen measures exactly 480x320 px) and 390x844 portrait
   (unchanged 360x240 layout).
+
+## Update (2026-12-10): direct two-device link
+
+The communication panel now offers 「直接接続」 first. It wires the existing
+`PeerLink` WebRTC DataChannel transport to the UI: one device creates a
+connection code, the other pastes it and returns a reply code, and the two
+browsers then exchange only Celio serial words and fixed link statuses
+directly. No relay server, account, ROM transfer, or save-file transfer is
+involved. A public STUN server is used only to discover network candidates;
+same-Wi-Fi play is the reliable case, and some mobile or symmetric-NAT
+networks may not connect directly without TURN. Existing room-number,
+same-device, and USB modes remain available. New UI wording in this personal
+build is Japanese.

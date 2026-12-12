@@ -4,8 +4,8 @@ import {tr} from '../i18n/index.js';
 import {CelioDevice,LinkStatus as S} from './celio-device.js';
 const protocol='manic-celio-1',statuses=new Set(Object.values(S));
 export class PeerLink {
-  constructor(io,{internet=false,onStatus=()=>{},onEnd=()=>{}}={}){
-    this.onStatus=onStatus;this.onEnd=onEnd;this.io=io;this.closed=false;this.sent=0;this.received=0;
+  constructor(io,{internet=true,onStatus=()=>{},onClosing=()=>{},onEnd=()=>{}}={}){
+    this.onStatus=onStatus;this.onClosing=onClosing;this.onEnd=onEnd;this.io=io;this.kind='peer';this.closed=false;this.connected=false;this.gameStarted=false;this.sent=0;this.received=0;
     this.pc=new RTCPeerConnection({iceServers:internet?[{urls:'stun:stun.l.google.com:19302'}]:[]});
     this.pc.onconnectionstatechange=()=>{if(['failed','closed'].includes(this.pc.connectionState))this.close(tr('接続が終了しました。'));else if(this.pc.connectionState==='disconnected')this.onStatus(tr('接続が途切れています…'));};
     this.pc.ondatachannel=e=>{if(this.channel){e.channel.close();return;}this.bind(e.channel);};
@@ -23,7 +23,7 @@ export class PeerLink {
     const m=JSON.parse(raw);if(!m||typeof m!=='object'||Array.isArray(m))throw new Error(tr('通信データが不正です。'));
     if(m.t==='hello'){
       if(m.protocol!==protocol)throw new Error(tr('通信機能のバージョンが違います。双方のアプリを更新してください。'));
-      if(!this.started){this.started=true;this.io.enable(true);this.io.event=k=>{try{this.device.event(k);}catch(e){this.close(e.message);}};this.device.mode(this.host);this.onStatus(tr('相手と接続しました。両方のゲームで通信受付へ進んでください。'));}
+      if(!this.started){this.started=true;this.connected=true;clearTimeout(this.connectTimer);this.io.enable(true);this.io.event=k=>{try{this.device.event(k);}catch(e){this.close(e.message);}};this.device.mode(this.host);this.onStatus(tr('相手と接続しました。両方のゲームで通信受付へ進んでください。'));}
     }else if(m.t==='ping'){}else if(!this.started)throw new Error(tr('通信の開始順序が不正です。'));
     else if(m.t==='data'){if(!Array.isArray(m.words))throw new Error(tr('通信データが不正です。'));this.device.receive(m.words);this.received+=64;}
     else if(m.t==='status'){
@@ -33,14 +33,40 @@ export class PeerLink {
     }else throw new Error(tr('対応していない通信データです。'));
     this.lastMessage=performance.now();
   }
-  localStatus(value){this.local=value;this.send({t:'status',value});this.coordinate();if(value===S.connected)this.onStatus(tr('ゲーム内の通信が始まりました。交換・対戦の結果はゲーム内で確認してください。'));}
-  coordinate(){if(this.local===S.handshake&&this.remote===S.handshake)this.device.command(0x12);if(this.local===S.closed&&this.remote===S.closed)this.finishTimer??=setTimeout(()=>this.close(tr('ゲームの通信が終了しました。')),2000);}
+  get canWait(){return !this.closed&&!this.gameStarted;}
+  localStatus(value){if(!statuses.has(value))return;this.gameStarted=true;this.local=value;this.send({t:'status',value});this.coordinate();if(value===S.connected)this.onStatus(tr('ゲーム内の通信が始まりました。交換・対戦の結果はゲーム内で確認してください。'));}
+  coordinate(){if(this.local===S.handshake&&this.remote===S.handshake)this.device.command(0x12);if(this.local===S.closed&&this.remote===S.closed)this.finishTimer??=setTimeout(()=>this.close(tr('通信が完了しました。'),{keep:true}),2000);}
   send(message){if(this.closed||this.channel?.readyState!=='open')return;if(this.channel.bufferedAmount>65536){this.close(tr('通信が遅れています。接続し直してください。'));return;}const text=JSON.stringify(message);if(text.length>512){this.close(tr('通信データが大きすぎます。'));return;}try{this.channel.send(text);if(message.t==='data')this.sent+=64;}catch{this.close(tr('通信に失敗しました。'));}}
-  async gather(){if(this.pc.iceGatheringState==='complete')return;await new Promise((resolve,reject)=>{const timer=setTimeout(()=>{clean();reject(new Error(tr('接続コードを作成できませんでした。ネット接続を確認してください。')));},15000);const check=()=>{if(this.pc.iceGatheringState==='complete'){clean();resolve();}};const clean=()=>{clearTimeout(timer);this.pc.removeEventListener('icegatheringstatechange',check);};this.pc.addEventListener('icegatheringstatechange',check);check();});}
+  async gather(){
+    if(this.pc.iceGatheringState==='complete')return;
+    // A blocked STUN server must not stop same-Wi-Fi play: after a short wait,
+    // use the candidates already gathered instead of failing the whole code.
+    await new Promise(resolve=>{
+      const timer=setTimeout(()=>{clean();resolve();},6000);
+      const check=()=>{if(this.pc.iceGatheringState==='complete'){clean();resolve();}};
+      const clean=()=>{clearTimeout(timer);this.pc.removeEventListener('icegatheringstatechange',check);};
+      this.pc.addEventListener('icegatheringstatechange',check);check();
+    });
+    if(!this.pc.localDescription?.sdp.includes('a=candidate'))throw new Error(tr('接続コードを作成できませんでした。ネット接続を確認してください。'));
+  }
   encode(){return btoa(JSON.stringify({v:protocol,type:this.pc.localDescription.type,sdp:this.pc.localDescription.sdp}));}
   decode(text,type){if(text.length>65536)throw new Error(tr('接続コードが長すぎます。'));let v;try{v=JSON.parse(atob(text.trim()));}catch{throw new Error(tr('接続コードを確認してください。'));}if(v?.v!==protocol||v.type!==type||typeof v.sdp!=='string'||v.sdp.length>32768||!v.sdp.includes('m=application')||/^m=(audio|video)/m.test(v.sdp))throw new Error(tr('このWeb版の接続コードではありません。'));return {type,sdp:v.sdp};}
   async offer(){this.host=true;this.bind(this.pc.createDataChannel(protocol,{ordered:true}));await this.pc.setLocalDescription(await this.pc.createOffer());await this.gather();return this.encode();}
   async answer(text){this.host=false;await this.pc.setRemoteDescription(this.decode(text,'offer'));await this.pc.setLocalDescription(await this.pc.createAnswer());await this.gather();return this.encode();}
-  async accept(text){if(!this.host||this.pc.signalingState!=='have-local-offer')throw new Error(tr('先に接続コードを作成してください。'));await this.pc.setRemoteDescription(this.decode(text,'answer'));}
-  close(reason=tr('接続を終了しました。')){if(this.closed)return;this.closed=true;clearInterval(this.heartbeat);clearTimeout(this.finishTimer);this.device.close();this.io.event=null;this.io.enable(false);this.channel?.close();this.pc.close();this.onEnd(reason);}
+  async accept(text){if(!this.host||this.pc.signalingState!=='have-local-offer')throw new Error(tr('先に接続コードを作成してください。'));await this.pc.setRemoteDescription(this.decode(text,'answer'));this.connectTimer=setTimeout(()=>{if(!this.connected)this.close(tr('直接つながりませんでした。同じWi-Fiで試すか、コードを作り直してください。'));},30000);}
+  close(reason=tr('通信を中止しました。'),{keep=false}={}){
+    if(this.completion)return this.completion;
+    // Both games already reported a clean close: whichever side's finish
+    // timer fires first must not roll the other side back when the channel
+    // closes a moment before its own timer.
+    if(this.local===S.closed&&this.remote===S.closed){keep=true;reason=tr('通信が完了しました。');}
+    this.closed=true;this.connected=false;clearInterval(this.heartbeat);clearTimeout(this.finishTimer);clearTimeout(this.connectTimer);
+    this.onClosing();this.io.event=null;
+    // Unwind any in-progress WASM callback before restoring emulator memory,
+    // matching DirectLink/RoomLink save ownership.
+    this.completion=Promise.resolve().then(async()=>{
+      try{this.device.close();if(this.started)this.io.enable(false);}
+      finally{this.channel?.close();this.pc.close();await this.onEnd(reason,{keep});}
+    });return this.completion;
+  }
 }

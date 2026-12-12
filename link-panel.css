@@ -33,3 +33,6 @@
 .link-copy:hover{background:var(--panel)}
 .link-panel-body details summary{cursor:pointer;min-height:32px;display:list-item;padding:7px 0}
 .link-panel-body details p+p{margin-top:8px}
+.link-panel-body .link-code{width:100%;box-sizing:border-box;resize:vertical;min-height:58px;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:var(--raised);color:var(--text);font-size:11px;line-height:1.45;word-break:break-all}
+.link-panel-body .segmented{flex-wrap:wrap}
+.link-panel-body .segmented button{flex:1 1 40%}
