@@ -381,6 +381,10 @@
       .mat-face img{ width:100%; height:100%; object-fit:cover; display:block; }
       .mat-chip .mat-txt{ display:block; }
       .mat-chip b{ color:var(--pink-d); }
+      .mat-chip.sel{ border-color:var(--pink); background:rgba(255,94,138,.14); box-shadow:0 0 0 2px rgba(255,94,138,.35); }
+      .lesson-selbar{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; font-weight:800; font-size:13px; }
+      .sort-bar{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px auto 10px; max-width:900px; font-weight:800; }
+      .sort-sel{ font:inherit; font-weight:700; padding:6px 8px; border-radius:10px; border:2px solid var(--card-line); background:var(--card); color:var(--ink); }
 
       .member-slot.sel{ border-color:var(--pink); }
       .member-slot .face img{ width:100%; height:100%; object-fit:cover; display:block; }
@@ -399,6 +403,15 @@
       .member-cell .mcell-name{ font-weight:800; font-size:12px; line-height:1.3; }
       .member-cell .mcell-sub{ font-size:11px; font-weight:700; color:var(--ink-soft); }
       .member-cell .awk{ background:#7a3fd0; color:#fff; border-radius:999px; padding:0 7px; font-size:10px; }
+      /* 分割描画の下端見張り（部員一覧ではグリッド全幅、ピッカーでは素の帯） */
+      .grid-sentinel{ height:2px; }
+      #memberList .grid-sentinel{ grid-column:1 / -1; }
+      /* 編成ピッカーの名前検索（選曲画面の .cf-search と同じ作法） */
+      .pick-search-row{ margin:10px 0 2px; }
+      .pick-search-row .cf-search{ width:100%; }
+      .pick-search-row .cf-search input{ flex:1 1 auto; width:auto; }
+      /* 部員一覧上部の「ユニット編成へ」導線 */
+      .member-goto-unit{ max-width:900px; width:100%; margin:0 auto 10px; }
       #pickModal{ display:none; position:absolute; inset:0; z-index:90; }
       #pickModal.show{ display:block; }
       #pickModal .cm-backdrop{ position:absolute; inset:0; background:rgba(18,10,42,.58); }
@@ -996,6 +1009,23 @@
     }
     .gacha-grid .gcell img, .album-cell img{ background:rgba(255,255,255,.35); }
 
+    /* 勧誘結果グリッド（10連）：短い画面と回転表示では、結果が出た瞬間に
+       1行目の脚が表示領域の下へはみ出して切れて見えた。ラベル（レア度・名前）を
+       カードに重ねて行の高さをカードだけにし、グリッド幅を絞って
+       2行とも表示領域に収める。縦に余裕のある画面では従来の大きさのまま */
+    @media (max-height:480px){
+      .gacha-grid{ max-width:424px; margin:0 auto; }
+      .gacha-grid .gcell{ position:relative; display:block; padding:0; overflow:hidden; }
+      .gacha-grid .gcell img{ width:100%; max-width:none; border-width:2px; box-sizing:border-box; }
+      .gacha-grid .gcell .grar{ position:absolute; top:4px; left:4px; z-index:2; }
+      .gacha-grid .gcell .gcell-name{ position:absolute; left:0; right:0; bottom:0; z-index:2; color:#fff; font-size:10px; line-height:1.25; text-align:center; padding:12px 4px 3px; background:linear-gradient(180deg,transparent,rgba(30,10,40,.62)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-radius:0 0 9px 9px; }
+    }
+    #app.rot .gacha-grid{ max-width:424px; margin:0 auto; }
+    #app.rot .gacha-grid .gcell{ position:relative; display:block; padding:0; overflow:hidden; }
+    #app.rot .gacha-grid .gcell img{ width:100%; max-width:none; border-width:2px; box-sizing:border-box; }
+    #app.rot .gacha-grid .gcell .grar{ position:absolute; top:4px; left:4px; z-index:2; }
+    #app.rot .gacha-grid .gcell .gcell-name{ position:absolute; left:0; right:0; bottom:0; z-index:2; color:#fff; font-size:10px; line-height:1.25; text-align:center; padding:12px 4px 3px; background:linear-gradient(180deg,transparent,rgba(30,10,40,.62)); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; border-radius:0 0 9px 9px; }
+
     /* ===== 曲選択：本家形式カバーフロー =====
        旧来の「ピル列＋曲カードリスト」は廃止。構造は
        切替ボタン行 → 難易度帯 → カバーフロー（ステージ背景）→ 情報バー。 */
@@ -1269,7 +1299,7 @@
           </div>
           <div class="home-panel">
             <h3>あそびかた</h3>
-            <p>ノーツが中央上から9つのアイコンへ流れます。輪（アイコン）に重なる瞬間にタップ！　長いノーツは長押し、2つ同時のノーツは同時タップ、矢印ノーツはフリック（なぞる）かタップ、星ノーツはタップです。キーボードの A S D F G H J K L でも遊べます。一時停止は、ライブ画面の左上にある小さいボタンをタップしてください。</p>
+            <p>ノーツが中央上から9つのアイコンへ流れます。輪（アイコン）に重なる瞬間にタップ！　長いノーツは長押し、2つ同時のノーツは同時タップ、矢印ノーツはフリック（なぞる）かタップ、星ノーツはタップです。キーボードの A S D F G H J K L でも遊べます。一時停止は、ライブ画面の左上にある小さいボタンを長押し（0.6秒）してください。通常のタップでは止まりません。</p>
           </div>
         </section>
 
@@ -1338,6 +1368,8 @@
           <h2 class="sec-title">部員一覧</h2>
           <p class="sec-sub">所持している部員の一覧です。タップするとカード詳細が見られます。</p>
           <p id="memberCount" class="gacha-count"></p>
+          <div class="member-goto-unit"><button class="btn" onclick="show('unit')">ユニット編成へ</button></div>
+          <div id="memberSortBar"></div>
           <div id="memberList"></div>
         </section>
 
@@ -1387,7 +1419,7 @@
                 <div id="feverTrack"><div id="feverFill"></div></div>
               </div>
             </div>
-            <button id="pauseBtn" aria-label="一時停止" title="一時停止">II</button>
+            <button id="pauseBtn" aria-label="長押しで一時停止" title="長押しで一時停止">II</button>
             <button id="autoLiveBtn" aria-label="オートプレイのオン・オフ" title="オートプレイのオン・オフ">AUTO OFF</button>
             <div id="comboBox"><div id="comboNum">0</div><div class="clabel">COMBO</div></div>
             <div id="feverBanner">FEVER TIME!</div>
@@ -1570,6 +1602,8 @@
         <div class="cm-backdrop" id="pickBackdrop"></div>
         <div class="cm-panel">
           <div class="cm-head"><span class="cm-name">編成に入れるカードを選んでください</span><button class="btn ghost cm-close" onclick="closePicker()">✕ 閉じる</button></div>
+          <div class="pick-search-row"><label class="cf-search"><span class="cf-search-lab">検索</span><input id="pickSearch" type="search" placeholder="カード名を入力" aria-label="カード名で検索" oninput="setPickQuery(this.value)"></label></div>
+          <div id="pickSortBar"></div>
           <div id="pickList"></div>
         </div>
       </div>
@@ -1848,6 +1882,23 @@ initCardImages();
    古いものから URL.revokeObjectURL して捨てる。 */
 var audioBlobCache = {};
 var audioBlobOrder = [];
+/* キャッシュのキーが使用中か：ライブ中の曲（ライブ用要素がその Blob URL を参照中、
+   またはライブの曲そのもの）と、試聴中の曲は使用中。使用中の URL を revoke すると
+   再生が壊れるため、追い出し対象から外す。 */
+function blobKeyInUse(key){
+  var entry = audioBlobCache[key];
+  try{
+    if (entry && entry.url){
+      if (typeof G !== "undefined" && G && G.audioEl && (G.audioEl.currentSrc || G.audioEl.src) === entry.url) return true;
+      if (typeof pvEl !== "undefined" && pvEl && (pvEl.currentSrc || pvEl.src) === entry.url) return true;
+    }
+    if (typeof G !== "undefined" && G && G.song && G.song.file === key && !G.over) return true;
+    if (typeof pvSongId !== "undefined" && pvSongId && typeof SONGS !== "undefined"){
+      for (var i = 0; i < SONGS.length; i++){ if (SONGS[i].id === pvSongId){ if (SONGS[i].file === key) return true; break; } }
+    }
+  }catch(e){}
+  return false;
+}
 function prefetchSongAudio(song){
   if (!song || song.emb) return;
   var key = song.file;
@@ -1856,7 +1907,10 @@ function prefetchSongAudio(song){
   audioBlobCache[key] = entry;
   audioBlobOrder.push(key);
   while (audioBlobOrder.length > 4){
-    var oldKey = audioBlobOrder.shift();
+    var idx = -1;
+    for (var i = 0; i < audioBlobOrder.length; i++){ if (!blobKeyInUse(audioBlobOrder[i])){ idx = i; break; } }
+    if (idx < 0) break;   /* 全部使用中なら、上限を超えても使用中の URL は守る */
+    var oldKey = audioBlobOrder.splice(idx, 1)[0];
     var old = audioBlobCache[oldKey];
     delete audioBlobCache[oldKey];
     if (old && old.url) URL.revokeObjectURL(old.url);
@@ -2057,6 +2111,8 @@ var P = {
   judgeOffsetMs:0,
   skillCutin:true,
   autoPlay:false,
+  memberSort:{ key:"char", dir:1 },
+  acquireOrder:{}, acquireSeq:0,
   stats:{ lives:0, livesDiff:{}, fullCombo:0, scoutNormal:0, scoutHonor:0, lessonMat:0, loginTotal:0, loginStreak:0, lastLogin:"" }
 };
 /* 初期所持：μ's 9人のSRカード（プール内でメンバー名＋SRのうち最小unitId）各1枚 */
@@ -2205,6 +2261,10 @@ function sanitizeRestoredP(){
   if (!Array.isArray(P.presents)) P.presents = [];
   if (!Array.isArray(P.titles)) P.titles = [];
   if (!Array.isArray(P.newCards)) P.newCards = [];
+  if (!P.memberSort || typeof P.memberSort !== "object" || Array.isArray(P.memberSort) || ["char","rarity","level","attr","bond","smile","pure","cool","hp","acquire"].indexOf(P.memberSort.key) < 0) P.memberSort = { key:"char", dir:1 };
+  if (P.memberSort.dir !== -1) P.memberSort.dir = 1;
+  if (!P.acquireOrder || typeof P.acquireOrder !== "object" || Array.isArray(P.acquireOrder)) P.acquireOrder = {};
+  if (typeof P.acquireSeq !== "number" || !(P.acquireSeq >= 0)) P.acquireSeq = 0;
 }
 /* 保存データ1件を P へ読み戻す。項目ごとに型を見て、合うものだけ採用する。
    すでに適用した保存より古い（同時刻含む）データは適用しない。 */
@@ -2501,7 +2561,7 @@ function stopPreview(){
   pvStart = 0; pvWinStart = 0;
   pvSeekTarget = null; pvSeekAt = 0; pvSeekTries = 0; pvSeekGiveUp = false;
   if (pvTimer){ clearInterval(pvTimer); pvTimer = null; }
-  if (pvEl){ try { pvEl.pause(); } catch(e){} }
+  if (pvEl){ try { pvEl.pause(); } catch(e){} try { pvEl.removeAttribute("src"); pvEl.load(); } catch(e){} }
   var chip = $("pvChip"); if (chip) chip.style.display = "none";
   if (typeof bgmUpdate === "function") bgmUpdate();   /* ホームBGMの再開は既存の整理に任せる */
 }
@@ -3386,8 +3446,95 @@ function sortByCharRarity(list){
     return d !== 0 ? d : a.unitId - b.unitId;
   });
 }
+/* ---------- 部員一覧の並べ替え（部員一覧・編成ピッカー・レッスン素材で共用） ----------
+   選択は P.memberSort に保存され、再読み込み後も維持される。並べ替えは種類単位で行い、
+   その後に所持枚数ぶんへ展開するため、同じ種類の複製は常に隣り合う。 */
+var MEMBER_SORT_DEFS = [
+  { id:"char", label:"キャラ順", dir:1 },
+  { id:"rarity", label:"レアリティ順", dir:-1 },
+  { id:"level", label:"レベル順", dir:-1 },
+  { id:"attr", label:"属性順", dir:1 },
+  { id:"bond", label:"絆順", dir:-1 },
+  { id:"smile", label:"スマイル順", dir:-1 },
+  { id:"pure", label:"ピュア順", dir:-1 },
+  { id:"cool", label:"クール順", dir:-1 },
+  { id:"hp", label:"体力順", dir:-1 },
+  { id:"acquire", label:"入手順", dir:-1 }
+];
+var MEMBER_SORT_DEF_BY_ID = {};
+MEMBER_SORT_DEFS.forEach(function(d){ MEMBER_SORT_DEF_BY_ID[d.id] = d; });
+var ATTR_SORT_IDX = { "スマイル":0, "ピュア":1, "クール":2 };
+function memberSortState(){
+  if (!P.memberSort || typeof P.memberSort !== "object" || Array.isArray(P.memberSort) || !MEMBER_SORT_DEF_BY_ID[P.memberSort.key]) P.memberSort = { key:"char", dir:1 };
+  if (P.memberSort.dir !== -1 && P.memberSort.dir !== 1) P.memberSort.dir = MEMBER_SORT_DEF_BY_ID[P.memberSort.key].dir;
+  return P.memberSort;
+}
+/* カードを手に入れた順序の記録（入手順ソート用）。勧誘で増えた時に呼ぶ */
+function recordAcquire(key){
+  if (!P.acquireOrder || typeof P.acquireOrder !== "object" || Array.isArray(P.acquireOrder)) P.acquireOrder = {};
+  if (typeof P.acquireSeq !== "number" || !(P.acquireSeq >= 0)) P.acquireSeq = 0;
+  P.acquireSeq++;
+  P.acquireOrder[key] = P.acquireSeq;
+}
+function memberSortPrimary(a, b, key){
+  switch(key){
+    case "rarity": return (RAR_SORT[a.rarity] || 0) - (RAR_SORT[b.rarity] || 0);
+    case "level": return cardState(a.key).lv - cardState(b.key).lv;
+    case "bond": return (cardState(a.key).bond || 0) - (cardState(b.key).bond || 0);
+    case "attr": return (ATTR_SORT_IDX[attrOf(a)] || 0) - (ATTR_SORT_IDX[attrOf(b)] || 0);
+    case "smile": return statAt(a, "smile") - statAt(b, "smile");
+    case "pure": return statAt(a, "pure") - statAt(b, "pure");
+    case "cool": return statAt(a, "cool") - statAt(b, "cool");
+    case "hp": return statAt(a, "hp") - statAt(b, "hp");
+    case "acquire": return ((P.acquireOrder && P.acquireOrder[a.key]) || 0) - ((P.acquireOrder && P.acquireOrder[b.key]) || 0);
+    default: return 0;
+  }
+}
+/* 種類単位の並べ替え。主キーが同点のときは現行デフォルト（同キャラ隣接・レアリティ順）で
+   安定させる。入手順の記録が無いカード（旧セーブ）は主キー0同士としてデフォルト順に倒れる。 */
+function sortOwnedCards(list){
+  var s = memberSortState();
+  if (s.key === "char"){
+    var out = sortByCharRarity(list.slice());
+    return s.dir < 0 ? out.reverse() : out;
+  }
+  var dir = s.dir;
+  return list.slice().sort(function(a, b){
+    var d = memberSortPrimary(a, b, s.key) * dir;
+    if (d !== 0) return d;
+    if (a.name !== b.name) return a.name.localeCompare(b.name, "ja");
+    var rd = (RAR_SORT[b.rarity] || 0) - (RAR_SORT[a.rarity] || 0);
+    return rd !== 0 ? rd : a.unitId - b.unitId;
+  });
+}
 function ownedCardList(){
-  return sortByCharRarity(CARDS.filter(function(c){ return P.ownedCards[c.key]; }));
+  return sortOwnedCards(CARDS.filter(function(c){ return P.ownedCards[c.key]; }));
+}
+function refreshSortSurfaces(){
+  if (typeof curView !== "undefined" && curView === "members") renderMembers();
+  var pm = $("pickModal");
+  if (pm && pm.classList.contains("show")){
+    renderPickerGrid();
+    var pb = $("pickSortBar"); if (pb) pb.innerHTML = memberSortBarHTML();
+  }
+}
+function setMemberSort(key){
+  var def = MEMBER_SORT_DEF_BY_ID[key]; if (!def) return;
+  P.memberSort = { key:key, dir:def.dir };
+  saveSoon();
+  refreshSortSurfaces();
+}
+function toggleMemberSortDir(){
+  var s = memberSortState();
+  s.dir = s.dir < 0 ? 1 : -1;
+  saveSoon();
+  refreshSortSurfaces();
+}
+function memberSortBarHTML(){
+  var s = memberSortState();
+  var opts = MEMBER_SORT_DEFS.map(function(d){ return '<option value="' + d.id + '"' + (d.id === s.key ? " selected" : "") + '>' + d.label + '</option>'; }).join("");
+  return '<div class="sort-bar"><label class="sort-lab">並べ替え <select class="sort-sel" onchange="setMemberSort(this.value)">' + opts + '</select></label>'
+    + '<button class="btn sub sort-dir" onclick="toggleMemberSortDir()">' + (s.dir < 0 ? "降順 ↓" : "昇順 ↑") + '</button></div>';
 }
 /* 所持枚数ぶんに展開した個別カードの並び（種類で束ねて「×N」とは表示しない）。
    内部の所持管理（P.ownedCards の種類ごとの枚数）は変えず、表示用にだけ展開する。 */
@@ -3404,59 +3551,150 @@ function totalOwnedCopies(){
   for (var k in P.ownedCards) n += P.ownedCards[k] || 0;
   return n;
 }
-/* list は所持枚数ぶんに展開済みの個別カード列を受け取る（1枚＝1セル）。
+/* セル1枚分のHTML。seen は種類ごとの出現数カウンタで、描画順に数える。
    編成中マークは、編成で使われている枚数ぶんのセルにだけ付ける。 */
+function memberCellHTML(c, seen){
+  var st = cardState(c.key);
+  seen[c.key] = (seen[c.key] || 0) + 1;
+  var inFormation = seen[c.key] <= formationUseCount(c.key);
+  return '<button class="member-cell" data-pick="' + c.key + '">'
+    + (isNewCard(c.key) ? '<span class="new-badge">NEW</span>' : '')
+    + '<span class="mface">' + faceImgHTML(c) + '</span>'
+    + '<span class="grar rar-' + c.rarity + '">' + c.rarity + '</span>'
+    + '<span class="mcell-name">' + c.name + (st.awake ? ' <span class="awk">覚醒</span>' : '') + '</span>'
+    + '<span class="mcell-sub">' + attrIconHTML(c, 13) + ' ' + attrOf(c) + '</span>'
+    + (inFormation ? '<span class="mcell-sub" style="color:var(--pink-d);font-weight:800">編成中</span>' : '')
+    + '<span class="mcell-sub">Lv.' + st.lv + '<br>絆 ' + (st.bond || 0) + ' / ' + bondCap(c) + (isBondMax(c) ? ' ❤MAX' : '') + '</span></button>';
+}
+/* list は所持枚数ぶんに展開済みの個別カード列を受け取る（1枚＝1セル）。 */
 function memberCellsHTML(list){
   var seen = {};
-  return '<div class="member-grid">' + list.map(function(c){
-    var st = cardState(c.key);
-    seen[c.key] = (seen[c.key] || 0) + 1;
-    var inFormation = seen[c.key] <= formationUseCount(c.key);
-    return '<button class="member-cell" data-pick="' + c.key + '">'
-      + (isNewCard(c.key) ? '<span class="new-badge">NEW</span>' : '')
-      + '<span class="mface">' + faceImgHTML(c) + '</span>'
-      + '<span class="grar rar-' + c.rarity + '">' + c.rarity + '</span>'
-      + '<span class="mcell-name">' + c.name + (st.awake ? ' <span class="awk">覚醒</span>' : '') + '</span>'
-      + '<span class="mcell-sub">' + attrIconHTML(c, 13) + ' ' + attrOf(c) + '</span>'
-      + (inFormation ? '<span class="mcell-sub" style="color:var(--pink-d);font-weight:800">編成中</span>' : '')
-      + '<span class="mcell-sub">Lv.' + st.lv + '<br>絆 ' + (st.bond || 0) + ' / ' + bondCap(c) + (isBondMax(c) ? ' ❤MAX' : '') + '</span></button>';
-  }).join("") + '</div>';
-}
-function memberGridHTML(){
-  var list = ownedCardList();
-  if (!list.length) return '<p style="font-weight:700;color:var(--ink-soft)">まだ部員がいません。勧誘で出会えます。</p>';
-  return memberCellsHTML(expandOwnedCopies(list));
-}
-/* 編成ピッカーも部員一覧と同じ並び・表示（1枚ずつ個別表示＋同キャラ隣接・レアリティ順）。
-   NEWバッジは各セルに付くため、NEWだけを先頭に束ねる分離表示はしない。 */
-function pickerGridHTML(){
-  var list = ownedCardList();
-  if (!list.length) return '<p style="font-weight:700;color:var(--ink-soft)">まだ部員がいません。勧誘で出会えます。</p>';
-  return memberCellsHTML(expandOwnedCopies(list));
+  return '<div class="member-grid">' + list.map(function(c){ return memberCellHTML(c, seen); }).join("") + '</div>';
 }
 function bindMemberGrid(container, onPick){
   if (!container) return;
   var btns = container.querySelectorAll("[data-pick]");
   for (var i = 0; i < btns.length; i++){
-    (function(btn){ btn.addEventListener("click", function(){ onPick(btn.getAttribute("data-pick")); }); })(btns[i]);
+    var btn = btns[i];
+    if (btn._pickBound) continue;   /* 分割描画で追加のたびに呼ばれるため二重登録を防ぐ */
+    btn._pickBound = true;
+    (function(b){ b.addEventListener("click", function(){ onPick(b.getAttribute("data-pick")); }); })(btn);
   }
 }
+/* ---------- 分割描画（所持が数千枚でも一覧全体を一度にDOM化しない） ----------
+   並べ替え・絞り込みを全件に適用済みの展開リストを受け取り、先頭から
+   GRID_CHUNK 件ずつだけを描く。下端の見張り（.grid-sentinel）がスクロール
+   容器の表示範囲（+600px）に入るたびに次の塊を追加するので、初期表示時点の
+   セル数は GRID_CHUNK 以下に収まり、スクロールすれば最後の1枚まで辿れる。
+   IntersectionObserver と scroll イベントの二重構えで、どちらか一方でも
+   追加描画が進むようにする。 */
+var GRID_CHUNK = 150;
+var gridChunkState = {};   /* container.id -> 分割描画の状態 */
+function gridScrollRoot(container){
+  var el = container;
+  while (el && el !== document.body){
+    var ov = getComputedStyle(el).overflowY;
+    if (ov === "auto" || ov === "scroll") return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+function teardownGridChunk(container){
+  var st = container && gridChunkState[container.id];
+  if (!st) return;
+  if (st.io) st.io.disconnect();
+  if (st.root && st.onScroll) st.root.removeEventListener("scroll", st.onScroll);
+  delete gridChunkState[container.id];
+}
+function appendGridChunk(container){
+  var st = gridChunkState[container.id];
+  if (!st || st.shown >= st.list.length) return;
+  var end = Math.min(st.shown + GRID_CHUNK, st.list.length);
+  var html = "";
+  for (var i = st.shown; i < end; i++) html += memberCellHTML(st.list[i], st.seen);
+  var tmp = document.createElement("div");
+  tmp.innerHTML = html;
+  while (tmp.firstChild) st.grid.appendChild(tmp.firstChild);
+  st.shown = end;
+  bindMemberGrid(st.grid, st.onPick);
+  if (st.shown >= st.list.length){
+    if (st.sentinel) st.sentinel.style.display = "none";
+    if (st.io) st.io.disconnect();
+  }
+}
+function renderChunkedGrid(container, list, onPick, emptyHTML){
+  teardownGridChunk(container);
+  if (!list.length){ container.innerHTML = emptyHTML; return; }
+  container.innerHTML = '<div class="member-grid"></div><div class="grid-sentinel" aria-hidden="true"></div>';
+  var st = {
+    list:list, shown:0, seen:{}, onPick:onPick,
+    grid:container.querySelector(".member-grid"),
+    sentinel:container.querySelector(".grid-sentinel"),
+    io:null, root:null, onScroll:null
+  };
+  gridChunkState[container.id] = st;
+  appendGridChunk(container);
+  var root = gridScrollRoot(container);
+  st.root = root;
+  if ("IntersectionObserver" in window){
+    st.io = new IntersectionObserver(function(entries){
+      for (var i = 0; i < entries.length; i++) if (entries[i].isIntersecting) appendGridChunk(container);
+    }, { root: root, rootMargin: "600px 0px" });
+    st.io.observe(st.sentinel);
+  }
+  if (root){
+    st.onScroll = function(){
+      if (!st.sentinel || st.shown >= st.list.length) return;
+      var r = st.sentinel.getBoundingClientRect(), rr = root.getBoundingClientRect();
+      if (r.top <= rr.bottom + 600) appendGridChunk(container);
+    };
+    root.addEventListener("scroll", st.onScroll, { passive:true });
+  }
+}
+function renderMemberGrid(){
+  var list = ownedCardList();
+  renderChunkedGrid($("memberList"), list.length ? expandOwnedCopies(list) : [], function(k){ openCard(k); },
+    '<p style="font-weight:700;color:var(--ink-soft)">まだ部員がいません。勧誘で出会えます。</p>');
+}
 function renderMembers(){
-  $("memberList").innerHTML = memberGridHTML();
-  bindMemberGrid($("memberList"), function(k){ openCard(k); });
+  var sb = $("memberSortBar"); if (sb) sb.innerHTML = memberSortBarHTML();
+  renderMemberGrid();
   var el = $("memberCount");
   if (el) el.textContent = "所持している部員：" + totalOwnedCopies() + " 枚（" + ownedCardList().length + " 種類／全" + CARDS.length + "種）";
 }
 
 /* ---------- 編成ピッカー（部員一覧と同じ部品でカードを選ぶ） ---------- */
 var pickSlot = -1;
+var pickQuery = "";
+/* ピッカーの対象リスト：並べ替え済みの所持カードを名前検索で絞り込む。
+   絞り込みは種類単位で行い、その後に所持枚数ぶんへ展開する（部員一覧と同じ並び）。 */
+function pickerFilteredList(){
+  var list = ownedCardList();
+  var q = pickQuery.trim();
+  if (q) list = list.filter(function(c){ return c.name.indexOf(q) >= 0; });
+  return list;
+}
+function renderPickerGrid(){
+  var list = pickerFilteredList();
+  var q = pickQuery.trim();
+  var empty = q
+    ? '<p style="font-weight:700;color:var(--ink-soft)">「' + q.replace(/&/g, "&amp;").replace(/</g, "&lt;") + '」に一致するカードがありません。</p>'
+    : '<p style="font-weight:700;color:var(--ink-soft)">まだ部員がいません。勧誘で出会えます。</p>';
+  renderChunkedGrid($("pickList"), list.length ? expandOwnedCopies(list) : [], function(k){ chooseForSlot(k); }, empty);
+}
+function setPickQuery(v){
+  pickQuery = v || "";
+  renderPickerGrid();
+}
 function openPicker(slot){
   pickSlot = slot;
-  $("pickList").innerHTML = pickerGridHTML();
-  bindMemberGrid($("pickList"), function(k){ chooseForSlot(k); });
+  pickQuery = "";
+  var ps = $("pickSearch"); if (ps) ps.value = "";
+  var pb = $("pickSortBar"); if (pb) pb.innerHTML = memberSortBarHTML();
+  renderPickerGrid();
   $("pickModal").classList.add("show");
 }
-function closePicker(){ $("pickModal").classList.remove("show"); pickSlot = -1; }
+function closePicker(){ $("pickModal").classList.remove("show"); teardownGridChunk($("pickList")); pickSlot = -1; }
 function chooseForSlot(key){
   if (pickSlot < 0) return;
   /* 本家どおり、同じカードの複製は同じユニットに複数入れられる。
@@ -3629,7 +3867,8 @@ function openCard(key){
          表示順は部員一覧と同じ（同キャラ隣接・レアリティ順）。素材に使える
          種類の選定・保護（編成中／保護中／対象自身の最低1枚）・確認モーダルの
          仕組みは lessonMaterials／tryLesson の従来どおりで変えていない。 */
-      var matsDisp = sortByCharRarity(mats.slice());
+      var matsDisp = sortOwnedCards(mats.slice());
+      var sel0 = lessonSelFor(card.key);
       les = mats.length
         ? '<div class="mat-grid">' + matsDisp.map(function(mc){
             var mnm = mc.name;
@@ -3639,14 +3878,15 @@ function openCard(key){
             var usableM = Math.max(0, cntM - protM);
             var chips = "";
             for (var ci = 0; ci < usableM; ci++){
-              chips += '<button class="mat-chip" onclick="tryLesson(\'' + card.key + '\',\'' + mc.key + '\')"><span class="mat-face">' + faceImgHTML(mc) + '</span><span class="mat-txt">' + mnm + ' ' + mc.rarity + ' Lv.' + cardState(mc.key).lv + '<br><b>+' + lessonGain(card, mc) + ' EXP</b></span></button>';
+              var picked = !!sel0.picks[mc.key + "|" + ci];
+              chips += '<button class="mat-chip' + (picked ? " sel" : "") + '" onclick="toggleLessonPick(\'' + card.key + '\',\'' + mc.key + '\',' + ci + ')"><span class="mat-face">' + faceImgHTML(mc) + '</span><span class="mat-txt">' + mnm + ' ' + mc.rarity + ' Lv.' + cardState(mc.key).lv + '<br><b>+' + lessonGain(card, mc) + ' EXP</b>' + (picked ? '<br><b>✓ 選択中</b>' : '') + '</span></button>';
             }
             return chips;
-          }).join("") + '</div>'
+          }).join("") + '</div>' + lessonSelBarHTML(card)
         : '<p style="font-weight:700;color:var(--ink-soft)">使える素材がありません（勧誘でカードを増やそう）</p>';
     }
     growHtml = '<div class="cm-skill"><div class="sk-label">覚醒</div>' + awk + '</div>'
-      + '<div class="cm-skill"><div class="sk-label">レッスン（素材をタップすると1枚使って経験値が入ります。同じ属性の素材は経験値1.2倍。保護中のカードは素材に出ません）</div>' + les + '</div>';
+      + '<div class="cm-skill"><div class="sk-label">レッスン（素材をタップで選んで、まとめて使えます。同じ属性の素材は経験値1.2倍。保護中のカードは素材に出ません）</div>' + les + '</div>';
   }
   var bondHtml = "", sisHtml = "", accHtml = "";
   if (owned && typeof bondCap === "function"){
@@ -3799,13 +4039,132 @@ function tryLesson(tKey, mKey){
   $("lessonConfirm").classList.add("show");
 }
 function confirmLesson(){
+  var b = pendingBulkLesson; pendingBulkLesson = null;
   var p = pendingLesson; pendingLesson = null;
   $("lessonConfirm").classList.remove("show");
-  if (p) doLesson(p.t, p.m);
+  if (b) doBulkLesson(b.t, b.keys);
+  else if (p) doLesson(p.t, p.m);
 }
 function cancelLesson(){
   pendingLesson = null;
+  pendingBulkLesson = null;
   $("lessonConfirm").classList.remove("show");
+}
+/* ---------- レッスンのまとめて選択 ----------
+   素材チップのタップで選択／解除し、合計EXPと予想Lvを確認してから一括実行する。
+   選択は対象カードごとに持ち、詳細を閉じる／対象が変わると残らない。 */
+var lessonSel = null;          /* { t:対象キー, picks:{"素材キー|番号":true} } */
+var pendingBulkLesson = null;  /* { t:対象キー, keys:[素材キー,...] }（確認モーダル用） */
+function lessonSelFor(tKey){
+  if (!lessonSel || lessonSel.t !== tKey) lessonSel = { t:tKey, picks:{} };
+  return lessonSel;
+}
+function lessonSelItems(tKey){
+  var t = anyCard(tKey);
+  if (!t || !lessonSel || lessonSel.t !== tKey) return { list:[], total:0, count:0 };
+  var list = [], total = 0;
+  Object.keys(lessonSel.picks).sort().forEach(function(pk){
+    if (!lessonSel.picks[pk]) return;
+    var mc = anyCard(pk.split("|")[0]); if (!mc) return;
+    list.push(mc); total += lessonGain(t, mc);
+  });
+  return { list:list, total:total, count:list.length };
+}
+function toggleLessonPick(tKey, mKey, idx){
+  var sel = lessonSelFor(tKey);
+  var pk = mKey + "|" + idx;
+  if (sel.picks[pk]) delete sel.picks[pk]; else sel.picks[pk] = true;
+  openCard(tKey);
+}
+function clearLessonSel(){ lessonSel = null; }
+/* 経験値カーブ（PATTERNS の next）で、gain を入れた後の Lv・残EXPを正しく予測する */
+function predictAfterLesson(card, gain){
+  var st = cardState(card.key);
+  var pat = PATTERNS[card.pat];
+  var lv = st.lv, exp = st.exp + gain, cap = lvCap(card);
+  if (!pat) return { lv:lv, exp:exp };
+  while (lv < cap){
+    var i = lv - 1;
+    var ne = i < pat.next.length ? pat.next[i] : pat.next[pat.next.length - 1];
+    if (!(ne > 0) || exp < ne) break;
+    exp -= ne; lv++;
+  }
+  if (lv >= cap) exp = 0;
+  return { lv:lv, exp:exp };
+}
+function lessonSelBarHTML(card){
+  var sel = lessonSelItems(card.key);
+  var st = cardState(card.key);
+  var pred = sel.count ? predictAfterLesson(card, sel.total) : { lv: st.lv };
+  return '<div class="lesson-selbar"><span>選択中：' + sel.count + '枚　合計 +' + sel.total + ' EXP'
+    + (sel.count ? '　Lv.' + st.lv + ' → Lv.' + pred.lv + '（予想）' : '') + '</span>'
+    + '<button class="btn" ' + (sel.count ? '' : 'disabled ') + 'onclick="tryBulkLesson(\'' + card.key + '\')">まとめてレッスン</button>'
+    + (sel.count ? '<button class="btn ghost" onclick="clearLessonSel();openCard(\'' + card.key + '\')">選択をクリア</button>' : '')
+    + '</div>';
+}
+/* まとめてレッスンの確認：選んだ素材の一覧・合計EXP・Lv変化を出し、
+   貴重な素材（lessonWarnReasons 該当）は理由も全て併記する。実行は確認後だけ。 */
+function tryBulkLesson(tKey){
+  var t = anyCard(tKey); if (!t) return;
+  var sel = lessonSelItems(tKey);
+  if (!sel.count){ toast("素材を選んでください"); return; }
+  var tst = cardState(tKey);
+  if (tst.lv >= lvCap(t)){ toast("レベル上限です"); return; }
+  var pred = predictAfterLesson(t, sel.total);
+  pendingBulkLesson = { t:tKey, keys: sel.list.map(function(mc){ return mc.key; }) };
+  var rows = sel.list.map(function(mc){
+    var rs = lessonWarnReasons(mc);
+    return '<li>' + mc.name + ' ' + mc.rarity + ' Lv.' + cardState(mc.key).lv + '（+' + lessonGain(t, mc) + ' EXP）'
+      + (rs.length ? '<br><span style="color:#c0392b;font-weight:800">注意：' + rs.join("／") + '</span>' : '') + '</li>';
+  }).join("");
+  $("lessonConfirmBody").innerHTML =
+    '<div class="cm-head"><span class="cm-name">' + t.name + ' のレッスン</span></div>'
+    + '<p style="font-weight:800;margin-bottom:6px">選んだ素材 ' + sel.count + '枚をまとめて使いますか？</p>'
+    + '<ul style="margin:0 0 6px;padding-left:20px;font-weight:700;color:var(--ink-soft)">' + rows + '</ul>'
+    + '<p style="font-weight:800">合計 +' + sel.total + ' EXP　Lv.' + tst.lv + ' → Lv.' + pred.lv + '（レッスン後）</p>'
+    + '<p style="font-weight:700;color:var(--ink-soft)">素材に使うと、選んだカードは所持からその枚数ぶん減ります。</p>'
+    + '<div class="cm-btns"><button class="btn" onclick="confirmLesson()">まとめてレッスンする</button>'
+    + '<button class="btn ghost" onclick="cancelLesson()">やめる</button></div>';
+  $("lessonConfirm").classList.add("show");
+}
+/* 1枚ぶんの消費・経験値付与（doLesson と同じ計算とガード。表示更新はしない） */
+function applyLessonOnce(tKey, mKey){
+  var t = anyCard(tKey), mc = anyCard(mKey);
+  if (!t || !mc || !P.ownedCards[mKey]) return 0;
+  if (isCardLocked(mKey)) return 0;
+  var prot = protectedCount(mKey);
+  if (mKey === tKey) prot = Math.max(prot, 1);
+  if ((P.ownedCards[mKey] || 0) - prot < 1) return 0;
+  var tst = cardState(tKey);
+  if (tst.lv >= lvCap(t)) return 0;
+  var gain = lessonGain(t, mc);
+  P.stats.lessonMat++;
+  if (mKey === tKey && typeof SIS !== "undefined"){ var _cp = SIS.cap[t.unitId] || [0, 0]; var _cs2 = cardState(tKey); _cs2.sisCapBonus = Math.min(Math.max(0, _cp[1] - _cp[0]), (_cs2.sisCapBonus || 0) + 1); }
+  var great = Math.random() < 0.1;
+  if (great) gain = Math.floor(gain * 1.5);
+  P.ownedCards[mKey]--;
+  if (P.ownedCards[mKey] <= 0) delete P.ownedCards[mKey];
+  tst.exp += gain;
+  while (tst.lv < lvCap(t)){
+    var ne = nextExp(t);
+    if (ne <= 0 || tst.exp < ne) break;
+    tst.exp -= ne; tst.lv++;
+  }
+  if (tst.lv >= lvCap(t)) tst.exp = 0;
+  return gain;
+}
+function doBulkLesson(tKey, keys){
+  var applied = 0, total = 0;
+  keys.forEach(function(mKey){
+    var gn = applyLessonOnce(tKey, mKey);
+    if (gn > 0){ applied++; total += gn; }
+  });
+  lessonSel = null;
+  if (!applied){ toast("使える素材がありませんでした"); openCard(tKey); return; }
+  syncOwned();
+  toast("まとめてレッスン完了！" + applied + "枚 ＋" + total + " EXP");
+  openCard(tKey);
+  if (curView === "unit") renderUnit(); if (curView === "members") renderMembers();
 }
 function doAwaken(key){
   var card = anyCard(key); if (!card) return;
@@ -3901,7 +4260,7 @@ function playAwakenFx(card, beforeHTML, capBefore, capAfter, done){
     else finish();
   };
 }
-function closeCard(){ $("cardModal").classList.remove("show"); }
+function closeCard(){ lessonSel = null; $("cardModal").classList.remove("show"); }
 function setCenterSlotFromCard(i){ setCenterSlot(i); closeCard(); }
 /* カード詳細モーダルから直接編成に入れる：選んだ枠へ即座に入り、外れたカードは所持に戻るだけ */
 function assignCardToSlot(key, slot){
@@ -4002,6 +4361,9 @@ function playGachaFx(kind, results, news, done){
   var single = fx.querySelector(".gfx-single");
   var cards = fx.querySelector(".gfx-cards");
   var hint = fx.querySelector(".gfx-hint");
+  /* 演出画像が読めない環境でも「？」アイコンだけが残らないようにする：
+     ef_509 フレームは読み込み失敗したらその場で隠す（進行はタイマー駆動で画像に依存しない） */
+  efImg.onerror = function(){ efImg.style.display = "none"; };
   /* base：new_unit_num（この回で増えた新規数）と pickup_ballon（ピックアップ吹き出し） */
   var newCount = 0;
   news.forEach(function(n){ if (n) newCount++; });
@@ -4032,6 +4394,7 @@ function playGachaFx(kind, results, news, done){
   var efScale = Math.min(1.25, Math.max(0.65, (fx.clientHeight || 600) * 0.55 / 296));
   var f = 0;
   function setFrame(i){
+    efImg.style.display = "";
     efImg.src = "assets/ef509/ef_509_" + EF509_LIST[i] + ".png";
     efImg.style.height = Math.round((EF509_H[EF509_LIST[i]] || 100) * efScale) + "px";
   }
@@ -4048,10 +4411,10 @@ function playGachaFx(kind, results, news, done){
       + (c.pickup ? '<span class="gfx-sballoon">ピックアップ！</span>' : '')
       + '<div class="gfx-simgwrap">'
       + cardImgHTML(c, 'class="gfx-simg" alt="' + c.name + '"')
-      + '<img class="gfx-sframe" src="assets/ef509/ef_509_010.png" alt="">'
+      + '<img class="gfx-sframe" src="assets/ef509/ef_509_010.png" alt="" onerror="this.style.display=\'none\'">'
       + (news[i] ? '<span class="gfx-new">NEW!</span>' : '')
       + (c.pickup ? '<span class="gfx-bonus"></span>' : '')
-      + (pill ? '<img class="gfx-pill" src="assets/ef509/ef_509_' + pill + '.png" alt="">' : '')
+      + (pill ? '<img class="gfx-pill" src="assets/ef509/ef_509_' + pill + '.png" alt="" onerror="this.style.display=\'none\'">' : '')
       + '</div>'
       + '<div class="gfx-sinfo"><span class="grar rar-' + c.rarity + '">' + c.rarity + '</span> ' + c.name + '<br>'
       + (news[i] ? "新しいカードが加わった！" : "もう持っているカード（×" + P.ownedCards[c.key] + "）")
@@ -4125,6 +4488,7 @@ function runGacha(kind, n){
   }
   var news = results.map(function(c){ return !P.ownedCards[c.key]; });
   results.forEach(function(c){ P.ownedCards[c.key] = (P.ownedCards[c.key] || 0) + 1; });
+  results.forEach(function(c){ recordAcquire(c.key); });   /* 入手順ソート用の記録（引いた順に更新） */
   /* 直近の勧誘で引いたカードを記録（部員一覧・編成ピッカーのNEW表示と先頭表示に使う） */
   var seenNew = {};
   P.newCards = [];
@@ -4147,7 +4511,10 @@ function runGacha(kind, n){
   /* 演出を挟む：結果の表示だけを遅らせる（抽選と所持反映は上で確定済み・二重反映なし）。
      演出レイヤーが例外を投げたら現行の即時表示へフォールバックする */
   var applied = false;
-  var applyFinal = function(){ if (applied) return; applied = true; stage.innerHTML = finalHTML; };
+  var applyFinal = function(){ if (applied) return; applied = true; stage.innerHTML = finalHTML;
+    /* 結果が出た瞬間にカードの下（脚）が表示領域の外で切れて見えないよう、
+       ステージを表示領域の先頭へ寄せる（単発・グリッド・通常勧誘共通） */
+    try{ stage.scrollIntoView({ block:"start" }); }catch(e){} };
   try { playGachaFx(kind, results, news, applyFinal); } catch(e){ applyFinal(); }
   renderGachaCount();
 }
@@ -4557,7 +4924,16 @@ function claimAllPresents(){
 
 /* ---------- アルバム ---------- */
 var albumOpenId = null;
-function toggleAlbum(id){ albumOpenId = (albumOpenId === id) ? null : id; renderAlbum(); }
+function toggleAlbum(id){ albumOpenId = (albumOpenId === id) ? null : id; renderAlbum();
+  /* 展開直後は1行目のカード下端が表示領域の下へはみ出して脚が切れて見えるため、
+     開いた行をリストの先頭へ寄せて1行目を丸ごと見せる */
+  if (albumOpenId === id){
+    var rows = $("albumList").querySelectorAll(".album-row");
+    for (var i = 0; i < rows.length; i++){
+      if (rows[i].querySelector(".album-units")){ try{ rows[i].scrollIntoView({ block:"start" }); }catch(e){} break; }
+    }
+  }
+}
 function renderAlbum(){
   $("albumList").innerHTML = ALBUM.series.map(function(s){
     var own = 0;
@@ -6248,39 +6624,90 @@ function beginAudio(song){
     var a = window.__liveAudioEl || new Audio();
     window.__liveAudioEl = null;
     if (a.muted) a.muted = false;
-    a.addEventListener("error", function(){
-      if (!G || G.over) return;
-      endLiveCommon(); G = null;
-      toast("音源を読み込めませんでした（外部の置き場に接続できません）");
-      show("select");
-    });
     G.audioEl = a;
     if (song.emb){
+      a.addEventListener("error", function(){
+        if (!G || G.over) return;
+        endLiveCommon(); G = null;
+        toast("音源を読み込めませんでした（外部の置き場に接続できません）");
+        show("select");
+      });
       a.src = song.audioUrl; a.preload = "auto";
       G.playTimer = setTimeout(function(){ a.play().catch(function(){}); }, 1450);
       return;
     }
     /* 外部曲：src には最初からストリーミングURLを入れず、先読みキャッシュが
        全量そろってから Blob URL で開始する。読み込み失敗時は従来の
-       ストリーミング再生にフォールバックする。 */
-    prefetchSongAudio(song);
+       ストリーミング再生にフォールバックする。
+       error は「曲の src を割り当てた後」のものだけをその曲の失敗として扱い、
+       1回で即終了せず段階的に再試行する：Blob失敗→ストリーミングで1回、
+       それも失敗→先読みキャッシュを取り直して新しい Blob で1回。
+       全部失敗した場合に限り、従来どおりトーストを出して曲選択へ戻す。 */
     var g = G;
+    var srcAssigned = false;
+    var attempt = 0;           /* 0=初回 / 1=ストリーミング再試行 / 2=Blob取り直し再試行 */
+    var gaveUp = false;
+    function failFinal(){
+      if (gaveUp || G !== g || g.over) return;
+      gaveUp = true;
+      endLiveCommon(); G = null;
+      toast("音源を読み込めませんでした（外部の置き場に接続できません）");
+      show("select");
+    }
+    function startWith(src){
+      if (G !== g || g.over || gaveUp) return;
+      srcAssigned = true;
+      a.src = src;
+      g.audioStarted = true; g.audioWaiting = false;
+      if (!g.paused) a.play().catch(function(){});
+      if (g.countDone) $("countOverlay").classList.remove("show");
+    }
+    function refetchBlob(){
+      attempt = 2;
+      var old = audioBlobCache[song.file];
+      if (old && old.url){ try { URL.revokeObjectURL(old.url); } catch(e){} }
+      delete audioBlobCache[song.file];
+      var oi = audioBlobOrder.indexOf(song.file);
+      if (oi >= 0) audioBlobOrder.splice(oi, 1);
+      prefetchSongAudio(song);
+      var t0 = Date.now();
+      var waitBlob = function(){
+        if (G !== g || g.over || gaveUp) return;
+        var e2 = audioBlobCache[song.file];
+        if (e2 && e2.state === "ready" && e2.url){ startWith(e2.url); return; }
+        if (e2 && e2.state === "failed"){ failFinal(); return; }
+        if (Date.now() - t0 > 8000){ failFinal(); return; }
+        g.loadTimer = setTimeout(waitBlob, 250);
+      };
+      waitBlob();
+    }
+    a.addEventListener("error", function(){
+      if (!srcAssigned) return;   /* 無音WAVアンロック由来など、曲の src 割当前の error は無視する */
+      if (G !== g || g.over || gaveUp) return;
+      var cur = a.currentSrc || a.src || "";
+      if (attempt === 0){
+        if (cur.indexOf("blob:") === 0){ attempt = 1; startWith(song.audioUrl); }
+        else refetchBlob();
+      } else if (attempt === 1){
+        refetchBlob();
+      } else {
+        failFinal();
+      }
+    });
+    prefetchSongAudio(song);
     var tryStart = function(){
       if (G !== g || g.over || g.audioStarted) return;   /* ライブが差し替わった／終わっていたら何もしない */
       var entry = audioBlobCache[song.file];
       if (entry && entry.state === "ready" && entry.url){
-        a.src = entry.url;
+        startWith(entry.url);
       } else if (entry && entry.state === "failed"){
-        a.src = song.audioUrl;   /* フォールバック：従来どおりのストリーミング */
+        startWith(song.audioUrl);   /* フォールバック：従来どおりのストリーミング */
       } else {
         if (!entry) prefetchSongAudio(song);
         if (!g._tryStartAt) g._tryStartAt = Date.now();
         if (Date.now() - g._tryStartAt < 6000){ g.loadTimer = setTimeout(tryStart, 250); return; }
-        a.src = song.audioUrl;   /* 先読みが長引く場合はストリーミングへ切り替える */
+        startWith(song.audioUrl);   /* 先読みが長引く場合はストリーミングへ切り替える */
       }
-      g.audioStarted = true; g.audioWaiting = false;
-      if (!g.paused) a.play().catch(function(){});
-      if (g.countDone) $("countOverlay").classList.remove("show");
     };
     G.playTimer = setTimeout(tryStart, 1450);
     return;
