@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="light" />
     <link rel="icon" href="data:," />
     <title>スクフェス風リズムゲーム</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -15,41 +15,36 @@
     </style>
     <style>
       :root{
-        --pink:#ff5e8a; --pink-d:#e83e6e; --sky:#39b6ff; --purple:#8b6ff0;
+        /* 本家実測値（ui_honke_report §1）：主ピンク #ff6699／影側 #ff5599／
+           ハイライト #ff88bb／淡ピンク #ffddee／水色アクセント #33ddee。
+           本家は常に明るい画面なので、ダークモード切替は持たない。 */
+        --pink:#ff6699; --pink-d:#ff5599; --pink-hi:#ff88bb; --pink-soft:#ffddee;
+        --sky:#33ddee; --sky-d:#12a5bd; --purple:#8b6ff0;
         --gold:#ffb62e; --ink:#33304a; --ink-soft:#6d6884;
-        --bg1:#fff5f9; --bg2:#e8f6ff; --card:#ffffff; --card-line:#ffd7e4;
-        --bar:#ffffff; --shadow:0 4px 14px rgba(232,62,110,.16);
-        --good:#37c978; --great:#ffb62e; --perfect:#ff5e8a;
-        color-scheme: light dark;
-      }
-      @media (prefers-color-scheme: dark){
-        :root{
-          --ink:#f2eefc; --ink-soft:#b6b0d4;
-          --bg1:#191631; --bg2:#101d38; --card:#232046; --card-line:#3d3570;
-          --bar:#1d1a3d; --shadow:0 4px 14px rgba(0,0,0,.45);
-        }
+        --card:#ffffff; --card-line:#ffd7e4;
+        --bar:#ffffff; --shadow:0 4px 14px rgba(255,85,153,.16);
+        --good:#37c978; --great:#ffb62e; --perfect:#ff6699;
+        color-scheme: light;
       }
       html,body{ height:100%; }
       body{
         margin:0; color:var(--ink);
         font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Hiragino Sans",sans-serif;
-        background:
-          radial-gradient(ellipse 60% 40% at 20% 0%, rgba(139,111,240,.35), transparent 70%),
-          radial-gradient(ellipse 60% 45% at 85% 100%, rgba(255,94,138,.30), transparent 70%),
-          #171233;
+        background:#ffffff url("assets/Common_Bg-01_Tile-01.png") repeat;
         overflow:hidden;
-        display:flex; align-items:center; justify-content:center;
       }
-      /* 横向きゲーム：常に16:9の横長ステージとして表示する。
-         ビューポートが縦長の間は中身(#rot)を90度回転させて横長表示にする。
+      /* 横向きゲーム：ステージは端末の表示領域いっぱいに広げて表示する（本家どおり）。
+         ビューポートが縦長の間は中身(#rot)を90度回転させ、回転後のステージが
+         画面いっぱいになる寸法（幅と高さを入れ替えた実寸）で中央配置する。
          端末側のWebViewが回転に対応していなくても、端末を横に持てば
-         そのまま正しい向きで遊べる。横長になったら回転は解除される。 */
-      #app{ position:relative; overflow:hidden; }
+         そのまま正しい向きで遊べる。横長になったら回転は解除される。
+         実寸は fitStage() が dvh 相当の表示領域からピクセルで設定する。 */
+      #app{ position:relative; overflow:hidden; width:100vw; height:100vh; width:100dvw; height:100dvh; }
       #rot{
         display:flex; flex-direction:column; position:relative;
         width:100%; height:100%;
-        background:linear-gradient(160deg,var(--bg1),var(--bg2));
-        box-shadow:0 0 70px rgba(0,0,0,.55);
+        /* 本家共通背景：Common_Bg-01_Tile-01（128×128、白地に淡ピンク模様）の繰り返し */
+        background:#ffffff url("assets/Common_Bg-01_Tile-01.png") repeat;
         overflow:hidden;
       }
       #app.rot #rot{
@@ -85,7 +80,6 @@
         background:linear-gradient(180deg,#fff,#ffeef5); border:2px solid var(--card-line);
         color:#c2185b; border-radius:999px; padding:4px 12px; white-space:nowrap;
       }
-      @media (prefers-color-scheme: dark){ .gembox{ background:#2c2757; color:#ff9ec0; } }
       .gembox .dia{ color:var(--sky); font-size:15px; }
       .wallet{ display:flex; align-items:center; gap:6px; flex:0 0 auto; flex-wrap:wrap; }
       .wchip{
@@ -93,7 +87,6 @@
         background:linear-gradient(180deg,#fff,#ffeef5); border:2px solid var(--card-line);
         color:#c2185b; border-radius:999px; padding:3px 10px; white-space:nowrap;
       }
-      @media (prefers-color-scheme: dark){ .wchip{ background:#2c2757; color:#ff9ec0; } }
       .wchip .dia{ color:var(--sky); font-size:13px; }
       .wchip .wlab{ color:var(--ink-soft); font-size:11px; }
       .bgm-ctl{ display:flex; align-items:center; gap:5px; flex:0 0 auto; }
@@ -104,10 +97,13 @@
       #bgmBtn.off{ opacity:.45; border-color:var(--ink-soft); color:var(--ink-soft); text-decoration:line-through; }
       #bgmVol{ width:62px; accent-color:var(--pink); }
 
-      /* ===== メイン領域 ===== */
-      #main{ flex:1 1 auto; overflow-y:auto; position:relative; -webkit-overflow-scrolling:touch; }
-      .view{ display:none; min-height:100%; }
-      .view.active{ display:block; }
+      /* ===== メイン領域 =====
+         本家どおり：ページ（main／body）は一切スクロールさせない。
+         構造は #statusbar（固定）＋ main（flex:1・overflow:hidden）＋ #bottomnav（固定）。
+         各 .view は高さ100%の flex カラムで、長いリストだけが枠内スクロールする。 */
+      #main{ flex:1 1 auto; overflow:hidden; position:relative; min-height:0; }
+      .view{ display:none; height:100%; box-sizing:border-box; }
+      .view.active{ display:flex; flex-direction:column; overflow:hidden; }
       #view-live.active, #view-result.active{ display:flex; flex-direction:column; }
 
       /* ===== 下部メニュー（本家風） ===== */
@@ -127,16 +123,17 @@
       #app.playing #statusbar, #app.playing #bottomnav{ display:none; }
       #app.playing #main{ overflow:hidden; }
 
-      /* ===== 共通ボタン ===== */
+      /* ===== 共通ボタン（本家 com_button_01 様式：角丸長方形・白フチ・下側に濃ピンクの影） ===== */
       .btn{
-        border:none; border-radius:999px; font-weight:800; color:#fff;
-        background:linear-gradient(180deg,#ff7ba3,var(--pink-d));
-        box-shadow:0 4px 0 #c22a55, var(--shadow); padding:10px 22px; font-size:15px;
+        border:2px solid #fff; border-radius:14px; font-weight:800; color:#fff;
+        background:linear-gradient(180deg,var(--pink-hi),var(--pink));
+        box-shadow:0 4px 0 var(--pink-d), var(--shadow); padding:10px 22px; font-size:15px;
         min-height:44px;
       }
-      .btn:active{ transform:translateY(3px); box-shadow:0 1px 0 #c22a55; }
-      .btn.sub{ background:linear-gradient(180deg,#6fc4ff,#2b93e6); box-shadow:0 4px 0 #1c6cb3, var(--shadow); }
-      .btn.ghost{ background:var(--card); color:var(--pink-d); border:2px solid var(--pink); box-shadow:none; }
+      .btn:active{ transform:translateY(3px); box-shadow:0 1px 0 var(--pink-d); }
+      .btn.sub{ background:linear-gradient(180deg,#7deef8,#29c9de); box-shadow:0 4px 0 var(--sky-d), var(--shadow); text-shadow:0 1px 2px rgba(0,80,95,.35); }
+      .btn.sub:active{ box-shadow:0 1px 0 var(--sky-d); }
+      .btn.ghost{ background:#fff; color:var(--pink-d); border:2px solid var(--pink); box-shadow:0 3px 0 var(--pink-soft); }
       .btn:disabled{ filter:grayscale(.7); opacity:.55; }
 
       /* ===== ホーム（横向き2カラム） ===== */
@@ -144,7 +141,7 @@
       #view-home.active{
         display:grid; gap:12px;
         grid-template-columns:1.5fr 1fr;
-        grid-template-rows:auto auto 1fr;
+        grid-template-rows:auto minmax(0,1fr) minmax(0,1fr);
         grid-template-areas:"stage actions" "stage rec" "stage how";
       }
       #view-home .home-stage{ grid-area:stage; }
@@ -192,24 +189,31 @@
       .jacket-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
 
       /* ===== 曲選択 ===== */
-      #view-select{ padding:14px 14px 96px; }
-      .sec-title{ font-size:19px; font-weight:800; color:var(--pink-d); margin-bottom:4px; }
-      .sec-sub{ font-size:12px; color:var(--ink-soft); font-weight:700; margin-bottom:12px; line-height:1.6; }
+      #view-select{ padding:14px; }
+      /* 見出しは本家の画面タイトル帯様式（小さな帯＋文字）。
+         本家は画面内に長い説明文を持たないため .sec-sub は表示しない（DOMには残す）。 */
+      .sec-title{
+        align-self:flex-start; font-size:15px; font-weight:800; color:#fff;
+        background:linear-gradient(180deg,var(--pink-hi),var(--pink));
+        border:2px solid #fff; border-radius:10px; padding:5px 16px; margin-bottom:10px;
+        box-shadow:0 3px 0 var(--pink-d);
+      }
+      .sec-sub{ display:none; }
       .diff-tabs{ display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
       .diff-tabs button{
         border:2px solid var(--card-line); background:var(--card); color:var(--ink-soft);
         border-radius:999px; font-weight:800; padding:7px 16px; font-size:13px; min-height:38px;
       }
-      .diff-tabs button.on{ background:linear-gradient(180deg,#ff7ba3,var(--pink-d)); color:#fff; border-color:var(--pink-d); }
+      .diff-tabs button.on{ background:linear-gradient(180deg,var(--pink-hi),var(--pink)); color:#fff; border-color:var(--pink-d); }
       .speed-row{ display:flex; align-items:center; gap:8px; margin-bottom:14px; font-size:12px; font-weight:800; color:var(--ink-soft); flex-wrap:wrap; }
       .speed-row button{ border:2px solid var(--card-line); background:var(--card); color:var(--ink-soft); border-radius:999px; font-weight:800; padding:5px 13px; min-height:36px; font-size:12px; }
-      .speed-row button.on{ background:linear-gradient(180deg,#6fc4ff,#2b93e6); color:#fff; border-color:#2b93e6; }
+      .speed-row button.on{ background:linear-gradient(180deg,#7deef8,#29c9de); color:#fff; border-color:var(--sky-d); text-shadow:0 1px 2px rgba(0,80,95,.35); }
       .song-card{
         display:flex; gap:12px; align-items:center; width:100%; text-align:left;
         background:var(--card); border:3px solid var(--card-line); border-radius:18px;
         padding:10px; margin-bottom:10px; box-shadow:var(--shadow); color:var(--ink); min-height:86px;
       }
-      .song-card.sel{ border-color:var(--pink); background:linear-gradient(180deg,var(--card),rgba(255,94,138,.08)); }
+      .song-card.sel{ border-color:var(--pink); background:linear-gradient(180deg,var(--card),rgba(255,102,153,.10)); }
       .jacket{
         position:relative; overflow:hidden;
         width:64px; height:64px; border-radius:14px; flex:0 0 auto; color:#fff;
@@ -228,12 +232,18 @@
       }
       .song-badge.nochart{ background:#9a94b8; color:#fff; }
       .song-badge.ext{ background:#fff3d6; color:#9a6a00; border:1.5px solid var(--gold); }
-      @media (prefers-color-scheme: dark){ .song-badge.ext{ background:#3d3413; color:#ffd94d; } }
       .song-card.nochart{ opacity:.62; }
-      #songList{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+      /* 曲リストだけが残り高さで枠内スクロールする（見出し・検索・絞り込み・
+         難易度タブ・速度行は固定）。offsetTop の基準にするため position:relative。 */
+      #songList{
+        display:grid; grid-template-columns:1fr 1fr; gap:10px; align-content:start;
+        flex:1 1 auto; min-height:0; position:relative;
+        overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+      }
       #songList .song-card{ margin-bottom:0; }
+      /* スタートバーはビューの下端に固定表示（ページの sticky ではない） */
       #startBar{
-        position:sticky; bottom:10px; margin-top:6px; display:none;
+        flex:0 0 auto; margin-top:10px; display:none;
         background:var(--bar); border:2px solid var(--pink); border-radius:16px;
         padding:10px 12px; box-shadow:var(--shadow); align-items:center; gap:10px; z-index:5;
       }
@@ -255,12 +265,14 @@
       .member-slot .mname{ font-size:12px; font-weight:800; margin-top:3px; }
       .member-slot .mattr{ font-size:10px; font-weight:800; }
       .member-slot .ctag{ font-size:9px; font-weight:800; color:#b57e00; min-height:12px; display:block; }
-      #unitDetail{ max-width:760px; margin:0 auto; }
+      /* ユニット編成：スロット列は固定し、詳細エリアだけが枠内スクロールする */
+      #unitDetail{ max-width:760px; margin:0 auto; width:100%; flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+      #unitTotals{ flex:0 0 auto; width:100%; }
       /* ===== 複数ユニット／NEW表示／モーダル内枠選択 ===== */
       #unitBar{ max-width:900px; margin:0 auto 12px; background:var(--card); border:2px solid var(--card-line); border-radius:16px; padding:10px 12px; box-shadow:var(--shadow); }
       .unit-tabs{ display:flex; gap:6px; flex-wrap:wrap; }
       .unit-tab{ border:2px solid var(--card-line); background:var(--card); color:var(--ink-soft); border-radius:999px; font-weight:800; padding:7px 16px; font-size:13px; min-height:38px; }
-      .unit-tab.on{ background:linear-gradient(180deg,#ff7ba3,var(--pink-d)); color:#fff; border-color:var(--pink-d); }
+      .unit-tab.on{ background:linear-gradient(180deg,var(--pink-hi),var(--pink)); color:#fff; border-color:var(--pink-d); }
       .unit-tools{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
       .unit-tools .btn{ padding:7px 16px; min-height:38px; font-size:13px; }
       .unit-name-input{ border:2px solid var(--card-line); border-radius:999px; padding:7px 14px; font:inherit; font-size:13px; font-weight:700; background:var(--card); color:var(--ink); min-height:38px; flex:1; min-width:130px; }
@@ -319,6 +331,8 @@
       .member-slot.sel{ border-color:var(--pink); }
       .member-slot .face img{ width:100%; height:100%; object-fit:cover; display:block; }
       #view-members{ padding:14px; }
+      /* 部員一覧：グリッドの容器だけが枠内スクロールする */
+      #memberList{ flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
       .member-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; max-width:900px; margin:0 auto; }
       .member-cell{ background:var(--card); border:2px solid var(--card-line); border-radius:14px; padding:8px 6px; text-align:center; color:var(--ink); box-shadow:var(--shadow); display:flex; flex-direction:column; align-items:center; gap:3px; }
       .member-cell .mface{ width:64px; height:64px; border-radius:12px; overflow:hidden; display:block; background:rgba(120,110,180,.15); }
@@ -331,24 +345,34 @@
       #pickModal.show{ display:block; }
       #pickModal .cm-backdrop{ position:absolute; inset:0; background:rgba(18,10,42,.58); }
       #pickModal .cm-panel{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(700px,94%); max-height:94%; overflow-y:auto; background:var(--card); border:3px solid var(--pink); border-radius:20px; box-shadow:0 18px 50px rgba(0,0,0,.5); padding:16px; color:var(--ink); }
+      #lessonConfirm{ display:none; position:absolute; inset:0; z-index:110; }
+      #lessonConfirm.show{ display:block; }
+      #lessonConfirm .cm-backdrop{ position:absolute; inset:0; background:rgba(18,10,42,.58); }
+      #lessonConfirm .cm-panel{ position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(460px,94%); max-height:94%; overflow-y:auto; background:var(--card); border:3px solid var(--pink); border-radius:20px; box-shadow:0 18px 50px rgba(0,0,0,.5); padding:16px; color:var(--ink); }
 
-      /* ===== ストーリー（横向き2カラム） ===== */
+      /* ===== ストーリー =====
+         章一覧・話一覧の容器がそれぞれ枠内スクロールし、会話ウィンドウは
+         ビューの下端に固定する（ページスクロールには頼らない）。
+         会話中は一覧を畳んで、ステージ＋台詞が画面内に収まるようにする。 */
       #view-story{ padding:14px; }
-      #view-story.active{ display:block; }
-      #epList{ display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; }
+      #epList{ display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; align-content:start; flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
       #epList .ep-card{ margin-bottom:0; }
-      #storyEps{ display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; margin-top:12px; }
+      #epList .sec-title{ grid-column:1 / -1; justify-self:start; }
+      #storyEps{ display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; align-content:start; margin-top:12px; flex:0 1 auto; min-height:0; max-height:44%; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
       #storyEps .ep-card{ margin-bottom:0; }
       #storyEps > p{ grid-column:1 / -1; }
-      .ep-card.sel{ border-color:var(--pink); background:linear-gradient(180deg,var(--card),rgba(255,94,138,.10)); }
-      #dlgBox{ margin-top:14px; }
+      #sideStoryBox{ flex:0 1 auto; min-height:0; max-height:32%; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+      #view-story:has(#dlgBox.show) #epList,
+      #view-story:has(#dlgBox.show) #storyEps,
+      #view-story:has(#dlgBox.show) #sideStoryBox{ display:none; }
+      .ep-card.sel{ border-color:var(--pink); background:linear-gradient(180deg,var(--card),rgba(255,102,153,.12)); }
       .ep-card{
         display:flex; align-items:center; gap:12px; width:100%; text-align:left; min-height:64px;
         background:var(--card); border:2px solid var(--card-line); border-radius:16px; padding:10px 14px; margin-bottom:10px; color:var(--ink); box-shadow:var(--shadow);
       }
       .ep-card .epno{ background:var(--pink); color:#fff; font-weight:800; border-radius:10px; padding:4px 10px; font-size:12px; white-space:nowrap; }
       .ep-card .eptitle{ font-weight:800; font-size:15px; }
-      #dlgBox{ display:none; margin:0; }
+      #dlgBox{ display:none; margin:10px 0 0; flex:0 0 auto; }
       #dlgBox.show{ display:block; }
       #dlgStage{ height:210px; border-radius:18px; background:linear-gradient(180deg,#8fd8ff,#ffc7dd); display:flex; align-items:flex-end; justify-content:center; overflow:hidden; position:relative; }
       #dlgStage img.tachie{ position:absolute; bottom:0; height:100%; width:auto; transform:translateX(-50%); }
@@ -557,7 +581,7 @@
         display:inline-block; font-size:12px; font-weight:800; color:#fff; border-radius:999px; padding:3px 13px; margin:2px;
         background:linear-gradient(180deg,#ffb62e,#f08c00);
       }
-      .badge.fc{ background:linear-gradient(180deg,#ff7ba3,#e83e6e); }
+      .badge.fc{ background:linear-gradient(180deg,var(--pink-hi),var(--pink)); }
       .judge-table{ width:100%; border-collapse:collapse; margin:12px 0 4px; font-weight:800; }
       .judge-table td{ padding:7px 6px; border-bottom:2px dotted var(--card-line); font-size:15px; }
       .judge-table td:last-child{ text-align:right; font-variant-numeric:tabular-nums; }
@@ -587,7 +611,7 @@
         border:2px solid var(--card-line); background:var(--card); border-radius:999px;
         font-weight:800; font-size:12px; padding:4px 14px; min-height:34px; color:var(--ink-soft);
       }
-      .cm-rarchips button.on{ background:linear-gradient(180deg,#ff7ba3,var(--pink-d)); color:#fff; border-color:var(--pink-d); }
+      .cm-rarchips button.on{ background:linear-gradient(180deg,var(--pink-hi),var(--pink)); color:#fff; border-color:var(--pink-d); }
       .cm-body{ display:flex; gap:16px; align-items:flex-start; }
       .cm-img{ width:216px; max-width:44%; height:auto; max-height:none; object-fit:contain; border-radius:14px; box-shadow:var(--shadow); flex:0 0 auto; }
       /* カード面画像（512:720）は切り取らず全体を表示する。顔アイコンの正方形切り抜きは対象外 */
@@ -615,6 +639,13 @@
       .home-menu .btn{ flex:1 1 30%; min-width:96px; position:relative; padding:8px 8px; font-size:13px; min-height:40px; }
       .mbadge{ position:absolute; top:-7px; right:-2px; background:var(--pink-d); color:#fff; border-radius:999px; min-width:20px; height:20px; line-height:20px; font-size:11px; font-weight:800; padding:0 5px; box-shadow:var(--shadow); }
       #view-quests, #view-presents, #view-album, #view-profile, #view-settings{ padding:14px; }
+      /* 課題／プレゼント／アルバム：リスト容器だけが枠内スクロールする */
+      #questList, #presentList, #albumList{ flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+      /* 勧誘／プロフィール／設定：原則スクロールなしで収め、入りきらない場合のみ
+         ビューの内側（この1か所）だけをスクロール可にする */
+      #view-gacha, #view-profile, #view-settings{ overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+      #view-gacha .gacha-panel, #view-profile .home-panel, #view-settings .home-panel{ flex:0 0 auto; width:100%; }
+      .res-card{ flex:0 0 auto; }
       .quest-row{ display:flex; gap:10px; align-items:center; background:var(--card); border:2px solid var(--card-line); border-radius:14px; padding:10px 12px; margin-bottom:8px; box-shadow:var(--shadow); }
       .quest-row .qmain{ flex:1; min-width:0; }
       .quest-row .qtitle{ font-weight:800; font-size:14px; }
@@ -643,7 +674,93 @@
       .set-row .btn{ padding:8px 18px; min-height:40px; }
       .speed-grid{ display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
       .speed-grid button{ border:2px solid var(--card-line); background:var(--card); color:var(--ink-soft); border-radius:999px; font-weight:800; padding:6px 13px; min-height:38px; font-size:12px; }
-      .speed-grid button.on{ background:linear-gradient(180deg,#6fc4ff,#2b93e6); color:#fff; border-color:#2b93e6; }
+      .speed-grid button.on{ background:linear-gradient(180deg,#7deef8,#29c9de); color:#fff; border-color:var(--sky-d); text-shadow:0 1px 2px rgba(0,80,95,.35); }
+
+      /* ===== 背の低い画面向けの詰め表示 =====
+         スマホ横持ち（高さ約390px）では、共通クロームと曲選択の操作行を詰めて
+         リスト枠の高さを確保する。曲選択は操作行を2カラムに並べ替え、
+         曲リストとスタートバーは全幅で残り高さを使う。
+         縦持ち端末の90度回転表示（#app.rot）ではコンテンツの高さ＝端末の幅に
+         なるため、メディアクエリではなく #app.rot 側でも同じ詰め方を適用する。 */
+      @media (max-height:520px){
+        #statusbar{ padding:4px 10px; }
+        #statusbar .avatar{ width:32px; height:32px; }
+        #statusbar .avatar svg{ width:28px; height:28px; }
+        .gauge .gtrack{ height:7px; }
+        #bottomnav button{ min-height:48px; padding:4px 2px 3px; }
+        #bottomnav button .nico{ font-size:18px; }
+        .sec-title{ margin-bottom:6px; padding:3px 12px; font-size:13px; }
+        .diff-tabs{ margin-bottom:6px; }
+        .diff-tabs button{ padding:4px 10px; min-height:32px; font-size:12px; }
+        .speed-row{ margin-bottom:6px; }
+        #view-select{
+          display:grid; column-gap:10px; padding:8px 10px;
+          grid-template-columns:1fr 1fr;
+          grid-template-rows:auto auto auto 1fr auto;
+          grid-template-areas:"title search" "group attr" "diff speed" "list list" "bar bar";
+        }
+        #view-select .sec-title{ grid-area:title; align-self:center; margin-bottom:0; }
+        #view-select .speed-row:has(#songSearch){ grid-area:search; margin-bottom:0; align-self:center; }
+        #groupTabs{ grid-area:group; } #attrTabs{ grid-area:attr; } #diffTabs{ grid-area:diff; }
+        #view-select .speed-row:has(#speedBtns){ grid-area:speed; margin-bottom:0; align-self:center; }
+        #songList{ grid-area:list; }
+        #startBar{ grid-area:bar; margin-top:6px; padding:6px 10px; }
+        #sbJacket{ width:38px; height:38px; }
+        #view-select .song-card{ min-height:64px; padding:6px 8px; }
+        #view-select .jacket{ width:48px; height:48px; border-radius:10px; }
+        #view-select .jacket .jicon{ font-size:20px; }
+        #view-select .song-meta .stitle{ font-size:14px; }
+      }
+      #app.rot #statusbar{ padding:4px 10px; }
+      #app.rot #statusbar .avatar{ width:32px; height:32px; }
+      #app.rot #statusbar .avatar svg{ width:28px; height:28px; }
+      #app.rot .gauge .gtrack{ height:7px; }
+      #app.rot #bottomnav button{ min-height:48px; padding:4px 2px 3px; }
+      #app.rot #bottomnav button .nico{ font-size:18px; }
+      #app.rot .sec-title{ margin-bottom:6px; padding:3px 12px; font-size:13px; }
+      #app.rot .diff-tabs{ margin-bottom:6px; }
+      #app.rot .diff-tabs button{ padding:4px 10px; min-height:32px; font-size:12px; }
+      #app.rot .speed-row{ margin-bottom:6px; }
+      #app.rot #view-select{
+        display:grid; column-gap:10px; padding:8px 10px;
+        grid-template-columns:1fr 1fr;
+        grid-template-rows:auto auto auto 1fr auto;
+        grid-template-areas:"title search" "group attr" "diff speed" "list list" "bar bar";
+      }
+      #app.rot #view-select .sec-title{ grid-area:title; align-self:center; margin-bottom:0; }
+      #app.rot #view-select .speed-row:has(#songSearch){ grid-area:search; margin-bottom:0; align-self:center; }
+      #app.rot #groupTabs{ grid-area:group; } #app.rot #attrTabs{ grid-area:attr; } #app.rot #diffTabs{ grid-area:diff; }
+      #app.rot #view-select .speed-row:has(#speedBtns){ grid-area:speed; margin-bottom:0; align-self:center; }
+      #app.rot #songList{ grid-area:list; }
+      #app.rot #startBar{ grid-area:bar; margin-top:6px; padding:6px 10px; }
+      #app.rot #sbJacket{ width:38px; height:38px; }
+      #app.rot #view-select .song-card{ min-height:64px; padding:6px 8px; }
+      #app.rot #view-select .jacket{ width:48px; height:48px; border-radius:10px; }
+      #app.rot #view-select .jacket .jicon{ font-size:20px; }
+      #app.rot #view-select .song-meta .stitle{ font-size:14px; }
+
+      /* ホーム（背の低い画面／回転表示）：ステージ＋操作列の下に、2枚のパネルを
+         横並びの固定高で置く。各パネルは内部スクロールで全件たどれる。 */
+      @media (max-height:520px){
+        #view-home{
+          grid-template-columns:1.5fr 1fr;
+          grid-template-rows:minmax(0,1fr) 106px;
+          grid-template-areas:"stage actions" "rec how";
+          gap:8px; padding:8px;
+        }
+        #view-home .home-actions .btn{ min-width:0; min-height:38px; font-size:14px; padding:7px 10px; }
+        #view-home .home-menu .btn{ min-height:32px; font-size:12px; padding:5px 6px; }
+        #view-home .home-actions, #view-home .home-menu{ gap:6px; }
+      }
+      #app.rot #view-home{
+        grid-template-columns:1.5fr 1fr;
+        grid-template-rows:minmax(0,1fr) 106px;
+        grid-template-areas:"stage actions" "rec how";
+        gap:8px; padding:8px;
+      }
+      #app.rot #view-home .home-actions .btn{ min-width:0; min-height:38px; font-size:14px; padding:7px 10px; }
+      #app.rot #view-home .home-menu .btn{ min-height:32px; font-size:12px; padding:5px 6px; }
+      #app.rot #view-home .home-actions, #app.rot #view-home .home-menu{ gap:6px; }
 
     </style>
   </head>
@@ -936,6 +1053,10 @@
           <div id="pickList"></div>
         </div>
       </div>
+      <div id="lessonConfirm" role="dialog" aria-modal="true" aria-label="レッスン素材の確認">
+        <div class="cm-backdrop" onclick="cancelLesson()"></div>
+        <div class="cm-panel"><div id="lessonConfirmBody"></div></div>
+      </div>
             <div id="equipModal" role="dialog" aria-modal="true" aria-label="装着するものを選ぶ">
         <div class="cm-backdrop" onclick="closeEquipPicker()"></div>
         <div class="cm-panel">
@@ -1041,6 +1162,7 @@ function cardState(key){
   if (!st.sis) st.sis = [];
   if (st.sisCapBonus === undefined) st.sisCapBonus = 0;
   if (st.acc === undefined) st.acc = null;
+  if (st.lock === undefined) st.lock = false;
   return st;
 }
 function lvCap(card){ return cardState(card.key).awake ? CAP2[card.rarity] : CAP1[card.rarity]; }
@@ -1096,6 +1218,43 @@ function faceImgHTML(card){
   return '<img src="' + cardFace(card) + '" data-fb="' + (cardFaceLocal(card) || "") + '" data-ph="' + PH_FACE + '" onerror="imgFb(this)" alt="' + card.name + '">';
 }
 function attrOf(card){ return card.attr || (card.member ? memberById(card.member).attr : ""); }
+/* 属性アイコン（本家公式素材 Common_Icon_Attr*-02_Base-01） */
+var ATTR_ICON = { "スマイル":"assets/Common_Icon_AttrSmile-02_Base-01.png", "ピュア":"assets/Common_Icon_AttrPure-02_Base-01.png", "クール":"assets/Common_Icon_AttrCool-02_Base-01.png" };
+function attrIconHTML(card, size){
+  var a = card ? attrOf(card) : "";
+  var src = ATTR_ICON[a];
+  if (!src) return "";
+  var s = size || 14;
+  return '<img src="' + src + '" alt="' + a + '" width="' + s + '" height="' + s + '" style="vertical-align:-2px" loading="lazy">';
+}
+/* 現在の編成でそのカードが使われている枠数（同じカードの複製も1枠ずつ数える） */
+function formationUseCount(key){
+  var n = 0;
+  (P.formation || []).forEach(function(k){ if (k === key) n++; });
+  return n;
+}
+/* 保護枚数：保存済みユニット全てと現在の編成の中で、そのカードが使われている最大枠数。
+   レッスン・覚醒で編成中の複製を消さないための目安（対象カード自身の最低1枚保護は呼び出し側で加える）。 */
+function protectedCount(key){
+  var m = formationUseCount(key);
+  (P.units || []).forEach(function(u){
+    if (!u || !Array.isArray(u.formation)) return;
+    var n = 0;
+    u.formation.forEach(function(k){ if (k === key) n++; });
+    if (n > m) m = n;
+  });
+  return m;
+}
+/* カード保護（ロック）：保護中のカードはレッスン素材・覚醒素材として消費できない。
+   編成への使用は妨げない。状態は cardState に保存され、セーブに自動で残る。 */
+function isCardLocked(key){ return !!cardState(key).lock; }
+function toggleCardLock(key){
+  var st = cardState(key);
+  st.lock = !st.lock;
+  saveSoon();
+  toast(st.lock ? "保護しました" : "保護を外しました");
+  openCard(key);
+}
 
 function cardByKey(key){ for (var i = 0; i < CARDS.length; i++) if (CARDS[i].key === key) return CARDS[i]; return null; }
 function memberById(id){ for (var i = 0; i < MEMBERS.length; i++) if (MEMBERS[i].id === id) return MEMBERS[i]; return MEMBERS[0]; }
@@ -1528,13 +1687,16 @@ window.addEventListener("error", function(e){ try{ console.warn("sif: error reco
 var $ = function(id){ return document.getElementById(id); };
 
 /* ---------- ステージのフィット（向き・サイズ変化に追従） ----------
+   本家どおり、ゲーム画面は端末の表示領域いっぱいに広げる（余白で小さくしない）。
    アプリ内ブラウザ（WebView）が端末の回転に追従せず、ビューポートが
    縦長のまま変わらない端末がある。その場合はビューポートの形から判定し、
-   ・縦長：中身(#rot)を CSS transform で90度回転させ、横長ステージとして表示。
+   ・縦長：中身(#rot)を CSS transform で90度回転させ、回転後のステージが
+     画面いっぱいになる寸法（幅＝表示領域の高さ, 高さ＝表示領域の幅）にする。
      端末を横に持てば回転した表示がそのまま正しい向きになる。
-   ・横長：回転を解除し、通常の16:9ステージとして表示。
+   ・横長：回転を解除し、表示領域そのままの寸法にする。
    サイズは実際の表示領域（innerWidth / visualViewport）からピクセルで
-   計算して直接設定する。案内表示は出さない。 */
+   計算して直接設定する（100dvw × 100dvh 相当。アドレスバーの伸縮にも追随）。
+   案内表示は出さない。 */
 function fitStage(){
   var app = document.getElementById("app");
   var rot = document.getElementById("rot");
@@ -1545,21 +1707,15 @@ function fitStage(){
     h = window.visualViewport.height || h;
   }
   if (w < 10 || h < 10) return;
+  app.style.width = w + "px";
+  app.style.height = h + "px";
   if (h > w){
-    // 縦長：コンテンツの論理サイズは横長16:9（幅=長辺方向, 高さ=短辺方向）。
-    // 外枠 #app は回転後の見た目の箱（幅=コンテンツ高さ, 高さ=コンテンツ幅）。
-    var cw = h, ch = Math.round(h * 9 / 16);
-    if (ch > w){ ch = w; cw = Math.round(w * 16 / 9); }
-    app.style.width = ch + "px";
-    app.style.height = cw + "px";
-    rot.style.width = cw + "px";
-    rot.style.height = ch + "px";
+    // 縦長：回転後の見た目が画面いっぱいになるよう、コンテンツ寸法は幅と高さを入れ替える。
+    // 外枠 #app は表示領域そのもの（幅=短辺, 高さ=長辺）。
+    rot.style.width = h + "px";
+    rot.style.height = w + "px";
     app.classList.add("rot");
   } else {
-    var sw = w, sh = Math.round(w * 9 / 16);
-    if (sh > h){ sh = h; sw = Math.round(h * 16 / 9); }
-    app.style.width = sw + "px";
-    app.style.height = sh + "px";
     rot.style.width = "";
     rot.style.height = "";
     app.classList.remove("rot");
@@ -1636,7 +1792,7 @@ function show(view){
   try{ if (view === "members") renderMembers(); }catch(e){}
   try{ if (view === "gacha") renderGachaCount(); }catch(e){}
   try{ if (view === "select") renderSelect(); }catch(e){}
-  try{ if (view === "select"){ var _selCard = document.querySelector("#songList .song-card.sel"); if (_selCard){ var _mn2 = $("main"); _mn2.scrollTop = Math.max(0, _selCard.offsetTop - _mn2.clientHeight / 2 + _selCard.offsetHeight / 2); } } }catch(e){}
+  try{ if (view === "select"){ var _selCard = document.querySelector("#songList .song-card.sel"); if (_selCard){ var _mn2 = $("songList"); _mn2.scrollTop = Math.max(0, _selCard.offsetTop - _mn2.clientHeight / 2 + _selCard.offsetHeight / 2); } } }catch(e){}
   try{ if (view === "quests") renderQuests(); }catch(e){}
   try{ if (view === "presents") renderPresents(); }catch(e){}
   try{ if (view === "album") renderAlbum(); }catch(e){}
@@ -1710,7 +1866,8 @@ var songGroupFilter = null;
 var songAttrFilter = null;
 function fmtDur(sec){ return sec > 0 ? Math.floor(sec / 60) + ":" + ("0" + (sec % 60)).slice(-2) : ""; }
 function renderSelect(){
-  var _mainEl = $("main"); var _keepScroll = _mainEl ? _mainEl.scrollTop : 0;
+  /* スクロール位置の保持はページ（main）ではなく曲リスト枠（#songList）が対象 */
+  var _mainEl = $("songList"); var _keepScroll = _mainEl ? _mainEl.scrollTop : 0;
   var gtabs = $("groupTabs"); if (gtabs){ gtabs.innerHTML = "";
     [{v:null,label:"すべて"},{v:1,label:"μ's"},{v:2,label:"Aqours"},{v:3,label:"虹ヶ咲"},{v:4,label:"Liella!"},{v:0,label:"その他"}].forEach(function(g){
       var gb = document.createElement("button");
@@ -1883,7 +2040,7 @@ function renderUnit(){
     b.innerHTML = '<span class="face" style="background:' + (card ? card.attrColor : "#999") + '33">' + (card ? faceImgHTML(card) : "") + '</span>'
       + '<span class="ctag">' + (P.centerSlot === i ? "★センター" : "") + '</span>'
       + '<span class="mname">' + (card ? card.name : "？？？") + '</span>'
-      + '<br><span class="mattr" style="color:' + (card ? card.attrColor : "#999") + '">' + (card ? card.attr + " " + card.rarity : "") + '</span>'
+      + '<br><span class="mattr" style="color:' + (card ? card.attrColor : "#999") + '">' + (card ? attrIconHTML(card, 13) + " " + card.attr + " " + card.rarity : "") + '</span>'
       + (card ? '<br><span class="mattr">Lv.' + cardState(card.key).lv + '</span>' : "");
     b.addEventListener("click", function(){ selSlot = i; renderUnit(); });
     f.appendChild(b);
@@ -1950,11 +2107,14 @@ function ownedCardList(){
 function memberCellsHTML(list){
   return '<div class="member-grid">' + list.map(function(c){
     var st = cardState(c.key);
+    var useN = formationUseCount(c.key);
     return '<button class="member-cell" data-pick="' + c.key + '">'
       + (isNewCard(c.key) ? '<span class="new-badge">NEW</span>' : '')
       + '<span class="mface">' + faceImgHTML(c) + '</span>'
       + '<span class="grar rar-' + c.rarity + '">' + c.rarity + '</span>'
       + '<span class="mcell-name">' + c.name + (st.awake ? ' <span class="awk">覚醒</span>' : '') + '</span>'
+      + '<span class="mcell-sub">' + attrIconHTML(c, 13) + ' ' + attrOf(c) + '</span>'
+      + (useN ? '<span class="mcell-sub" style="color:var(--pink-d);font-weight:800">編成中 ×' + useN + '</span>' : '')
       + '<span class="mcell-sub">Lv.' + st.lv + '　×' + (P.ownedCards[c.key] || 0) + '<br>絆 ' + (st.bond || 0) + ' / ' + bondCap(c) + (isBondMax(c) ? ' ❤MAX' : '') + '</span></button>';
   }).join("") + '</div>';
 }
@@ -1999,8 +2159,13 @@ function openPicker(slot){
 function closePicker(){ $("pickModal").classList.remove("show"); pickSlot = -1; }
 function chooseForSlot(key){
   if (pickSlot < 0) return;
+  /* 本家どおり、同じカードの複製は同じユニットに複数入れられる。
+     編成内の使用枚数が所持枚数未満なら入れ替えずに追加で入れ、
+     所持枚数に達している場合のみ既存の枠と入れ替える（移動）。 */
+  var owned = P.ownedCards[key] || 0;
   var cur = P.formation.indexOf(key);
-  if (cur >= 0 && cur !== pickSlot){
+  var usedElsewhere = formationUseCount(key) - (P.formation[pickSlot] === key ? 1 : 0);
+  if (cur >= 0 && cur !== pickSlot && usedElsewhere + 1 > owned){
     var tmp = P.formation[pickSlot];
     P.formation[pickSlot] = key; P.formation[cur] = tmp;
     if (P.centerSlot === cur) P.centerSlot = pickSlot;
@@ -2148,13 +2313,13 @@ function openCard(key){
       + '<span style="width:90px;text-align:right;font-variant-numeric:tabular-nums">' + st.exp + ' / ' + nextExp(card) + '</span></div>';
   var growHtml = "";
   if (owned){
-    var awk = card.noRankUp
-      ? '<p style="font-weight:700;color:var(--ink-soft);margin-top:6px">このカードは覚醒できません</p>'
-      : (st.awake
-      ? '<p style="font-weight:800;color:#7a3fd0;margin-top:6px">覚醒済み（レベル上限 ' + cap + '）</p>'
-      : (count >= 2
-          ? '<button class="btn sub" style="margin-top:6px" onclick="doAwaken(\'' + card.key + '\')">覚醒させる（同じカードを1枚使う）</button>'
-          : '<p style="font-weight:700;color:var(--ink-soft);margin-top:6px">覚醒には同じカードがもう1枚必要です</p>'));
+    var awkSpare = count - Math.max(protectedCount(card.key), 1);
+    var awk;
+    if (card.noRankUp) awk = '<p style="font-weight:700;color:var(--ink-soft);margin-top:6px">このカードは覚醒できません</p>';
+    else if (st.awake) awk = '<p style="font-weight:800;color:#7a3fd0;margin-top:6px">覚醒済み（レベル上限 ' + cap + '）</p>';
+    else if (st.lock) awk = '<p style="font-weight:700;color:var(--ink-soft);margin-top:6px">保護中です（覚醒の素材に使うには保護を外してください）</p>';
+    else if (awkSpare >= 1) awk = '<button class="btn sub" style="margin-top:6px" onclick="doAwaken(\'' + card.key + '\')">覚醒させる（同じカードを1枚使う）</button>';
+    else awk = '<p style="font-weight:700;color:var(--ink-soft);margin-top:6px">' + (count >= 2 ? '覚醒には、編成に入っていない同じカードがもう1枚必要です' : '覚醒には同じカードがもう1枚必要です') + '</p>';
     var les;
     if (st.lv >= cap){
       les = '<p style="font-weight:700;color:var(--ink-soft)">レベル上限です' + (st.awake ? "" : "（覚醒すると上限が上がります）") + '</p>';
@@ -2163,12 +2328,15 @@ function openCard(key){
       les = mats.length
         ? '<div class="mat-grid">' + mats.map(function(mc){
             var mnm = mc.name;
-            return '<button class="mat-chip" onclick="doLesson(\'' + card.key + '\',\'' + mc.key + '\')">' + mnm + ' ' + mc.rarity + ' Lv.' + cardState(mc.key).lv + '<br><b>+' + lessonGain(card, mc) + ' EXP</b></button>';
+            var cntM = P.ownedCards[mc.key] || 0;
+            var useM = protectedCount(mc.key);
+            var ownM = '所持×' + cntM + (useM > 0 ? '（うち編成で使用中×' + useM + '）' : '');
+            return '<button class="mat-chip" onclick="tryLesson(\'' + card.key + '\',\'' + mc.key + '\')">' + mnm + ' ' + mc.rarity + ' Lv.' + cardState(mc.key).lv + '<br><b>+' + lessonGain(card, mc) + ' EXP</b><br><small>' + ownM + '</small></button>';
           }).join("") + '</div>'
         : '<p style="font-weight:700;color:var(--ink-soft)">使える素材がありません（勧誘でカードを増やそう）</p>';
     }
     growHtml = '<div class="cm-skill"><div class="sk-label">覚醒</div>' + awk + '</div>'
-      + '<div class="cm-skill"><div class="sk-label">レッスン（素材をタップすると1枚使って経験値が入ります。同じ属性の素材は経験値1.2倍）</div>' + les + '</div>';
+      + '<div class="cm-skill"><div class="sk-label">レッスン（素材をタップすると1枚使って経験値が入ります。同じ属性の素材は経験値1.2倍。保護中のカードは素材に出ません）</div>' + les + '</div>';
   }
   var bondHtml = "", sisHtml = "", accHtml = "";
   if (owned && typeof bondCap === "function"){
@@ -2193,9 +2361,11 @@ function openCard(key){
       + ' <button class="btn ghost" style="margin-top:6px" onclick="openLottery()">ロッテリー</button></div>';
   }
   var skillDescHtml = card.skillDesc ? card.skillDesc : (card.skillRaw ? "発動率" + card.skillRaw.act + "%" : "");
-  /* 所持していて編成に入っていないカードは、このモーダルの中で枠を選んでそのまま編成に入れられる */
+  /* 所持カードは、このモーダルの中で枠を選んでそのまま編成に入れられる。
+     同じカードの複製が余っている（所持枚数 − 編成中の使用枚数 ≥ 1）場合は、
+     既に編成に入っているカードでも枠選択を出す。 */
   var slotHtml = "";
-  if (owned && formIdx < 0){
+  if (owned && (count - formationUseCount(card.key)) >= 1){
     slotHtml = '<div class="cm-skill"><div class="sk-label">編成に入れる（入れたい枠をタップ）</div>'
       + '<div class="slot-grid">' + P.formation.map(function(fk, i){
           var oc = cardByKey(fk);
@@ -2211,6 +2381,7 @@ function openCard(key){
     + '<span class="cm-attr" style="color:' + attrColor + '">' + attrOf(card) + '属性</span>'
     + '<span class="cm-owned' + (owned ? " have" : "") + '">' + (owned ? "所持中 ×" + count : "未所持") + '</span>'
     + (owned && st.awake ? '<span class="cm-owned have" style="background:#7a3fd0">覚醒済み</span>' : '')
+    + (owned && st.lock ? '<span class="cm-owned have" style="background:#2e8b6e">保護中</span>' : '')
     + '<button class="btn ghost cm-close" onclick="closeCard()">✕ 閉じる</button></div>'
     + (chips ? '<div class="cm-rarchips">' + chips + '</div>' : '')
     + '<div class="cm-body">' + cardImgHTML(card, 'class="cm-img" alt="' + dispName + ' ' + card.rarity + '"')
@@ -2225,6 +2396,7 @@ function openCard(key){
     + growHtml
     + slotHtml
     + '<div class="cm-btns">'
+    + (owned ? '<button class="btn ghost" onclick="toggleCardLock(\'' + card.key + '\')">' + (st.lock ? '保護を外す' : '🔒 保護する') + '</button>' : '')
     + (owned && formIdx >= 0 && P.centerSlot !== formIdx ? '<button class="btn" onclick="setCenterSlotFromCard(' + formIdx + ')">センターにする</button>' : '')
     + (owned && formIdx >= 0 && P.centerSlot === formIdx ? '<span style="font-weight:800;color:#b57e00">現在のセンターです</span>' : '')
     + (owned && formIdx < 0 ? '<button class="btn sub" onclick="closeCard();show(\'unit\')">ユニット編成で入れ替える</button>' : '')
@@ -2242,9 +2414,12 @@ function lessonMaterials(target){
   CARDS.forEach(function(mc){
     var cnt = P.ownedCards[mc.key] || 0;
     if (!cnt) return;
-    var usable = cnt;
-    if (mc.key === target.key) usable = cnt - 1;
-    else if (P.formation.indexOf(mc.key) >= 0) usable = cnt - 1;
+    if (isCardLocked(mc.key)) return; /* 保護中のカードは素材に出ない */
+    /* 保護枚数＝保存済みユニット全てと現在の編成での最大使用枠数。
+       編成中の複製はレッスンで消せない。対象カード自身は最低1枚を保護する。 */
+    var prot = protectedCount(mc.key);
+    if (mc.key === target.key) prot = Math.max(prot, 1);
+    var usable = cnt - prot;
     if (usable > 0) out.push(mc);
   });
   out.sort(function(a, b){ return lessonGain(target, b) - lessonGain(target, a); });
@@ -2253,6 +2428,12 @@ function lessonMaterials(target){
 function doLesson(tKey, mKey){
   var t = anyCard(tKey), mc = anyCard(mKey);
   if (!t || !mc || !P.ownedCards[mKey]) return;
+  if (isCardLocked(mKey)){ toast("保護中のカードはレッスンに使えません"); return; }
+  /* 保護範囲内（編成中の複製・対象自身の最低1枚）は消費できない。
+     同カードレッスンによるSIS枠拡張もこの範囲では消費しない。 */
+  var prot = protectedCount(mKey);
+  if (mKey === tKey) prot = Math.max(prot, 1);
+  if ((P.ownedCards[mKey] || 0) - prot < 1){ toast("編成中のカードはレッスンに使えません"); return; }
   var tst = cardState(tKey);
   if (tst.lv >= lvCap(t)){ toast("レベル上限です"); return; }
   var gain = lessonGain(t, mc);
@@ -2275,10 +2456,55 @@ function doLesson(tKey, mKey){
   openCard(tKey);
   if (curView === "unit") renderUnit(); if (curView === "members") renderMembers();
 }
+/* レッスン素材に使うと注意が要るカードかどうか（確認モーダル用の理由一覧） */
+function lessonWarnReasons(mc){
+  var reasons = [];
+  var st = cardState(mc.key);
+  if (mc.rarity === "SR" || mc.rarity === "SSR" || mc.rarity === "UR") reasons.push("SR以上のレアなカードです（" + mc.rarity + "）");
+  if (st.awake) reasons.push("覚醒済みです");
+  if (st.lv > 1) reasons.push("レベルが上がっています（Lv." + st.lv + "）");
+  if ((st.bond || 0) > 0) reasons.push("絆が進んでいます");
+  if ((st.sis && st.sis.length > 0) || st.acc) reasons.push("SIS／アクセサリーを装着しています");
+  if ((P.ownedCards[mc.key] || 0) <= 1) reasons.push("これが最後の1枚です（使うと所持からなくなります）");
+  return reasons;
+}
+var pendingLesson = null;
+/* 素材チップの入口：大事なカードは確認モーダルを出してから消費する（確認なしの消費経路は残さない） */
+function tryLesson(tKey, mKey){
+  var mc = anyCard(mKey); if (!mc) return;
+  if (isCardLocked(mKey)){ toast("保護中のカードはレッスンに使えません"); return; }
+  var reasons = lessonWarnReasons(mc);
+  if (!reasons.length){ doLesson(tKey, mKey); return; }
+  pendingLesson = { t: tKey, m: mKey };
+  $("lessonConfirmBody").innerHTML =
+    '<div class="cm-head"><span class="cm-name">' + mc.name + '</span>'
+    + '<span class="grar rar-' + mc.rarity + '">' + mc.rarity + '</span></div>'
+    + '<p style="font-weight:800;margin-bottom:6px">このカードをレッスン素材に使いますか？</p>'
+    + '<ul style="margin:0 0 6px;padding-left:20px;font-weight:700;color:var(--ink-soft)">'
+    + reasons.map(function(r){ return '<li>' + r + '</li>'; }).join("")
+    + '</ul>'
+    + '<p style="font-weight:700;color:var(--ink-soft)">素材に使うと、このカードは所持から1枚減ります。</p>'
+    + '<div class="cm-btns"><button class="btn" onclick="confirmLesson()">レッスンする</button>'
+    + '<button class="btn ghost" onclick="cancelLesson()">やめる</button></div>';
+  $("lessonConfirm").classList.add("show");
+}
+function confirmLesson(){
+  var p = pendingLesson; pendingLesson = null;
+  $("lessonConfirm").classList.remove("show");
+  if (p) doLesson(p.t, p.m);
+}
+function cancelLesson(){
+  pendingLesson = null;
+  $("lessonConfirm").classList.remove("show");
+}
 function doAwaken(key){
   var card = anyCard(key); if (!card) return;
   var st = cardState(key);
-  if (card.noRankUp || st.awake || (P.ownedCards[key] || 0) < 2) return;
+  if (isCardLocked(key)){ toast("保護中のカードは覚醒の素材に使えません"); return; }
+  if (card.noRankUp || st.awake) return;
+  /* 消費できるのは保護枚数（編成中の最大使用枠数・最低1）を除いた余りだけ */
+  var spare = (P.ownedCards[key] || 0) - Math.max(protectedCount(key), 1);
+  if (spare < 1) return;
   P.ownedCards[key]--;
   st.awake = true;
   syncOwned();
@@ -2294,13 +2520,18 @@ function assignCardToSlot(key, slot){
   if (!card || !(P.ownedCards[key] > 0)) return;
   if (slot < 0 || slot >= P.formation.length) return;
   var oldKey = P.formation[slot];
+  /* chooseForSlot と同じ：複製に余りがあれば追加で入れ、所持枚数に達している場合のみ入れ替え（移動） */
+  var owned = P.ownedCards[key] || 0;
   var cur = P.formation.indexOf(key);
-  if (cur >= 0 && cur !== slot){
+  var usedElsewhere = formationUseCount(key) - (oldKey === key ? 1 : 0);
+  var swapped = false;
+  if (cur >= 0 && cur !== slot && usedElsewhere + 1 > owned){
     P.formation[cur] = oldKey;
     P.formation[slot] = key;
+    swapped = true;
     if (P.centerSlot === cur) P.centerSlot = slot;
     else if (P.centerSlot === slot) P.centerSlot = cur;
-  } else if (cur !== slot){
+  } else if (oldKey !== key){
     P.formation[slot] = key;
   }
   selSlot = slot;
@@ -2309,7 +2540,7 @@ function assignCardToSlot(key, slot){
   if (curView === "unit") renderUnit();
   if (curView === "members") renderMembers();
   if (curView === "home") renderHome();
-  var oc = oldKey && oldKey !== key ? cardByKey(oldKey) : null;
+  var oc = (!swapped && oldKey && oldKey !== key) ? cardByKey(oldKey) : null;
   toast(card.name + "を" + (slot + 1) + "枠目に入れました" + (oc ? "（" + oc.name + "は編成から外れました）" : ""));
   openCard(key);
 }
@@ -2431,7 +2662,7 @@ function renderStory(){
         + '<span><span class="eptitle">' + dispName + '</span>'
         + (ch.outline && ch.outline !== dispName ? '<br><span style="font-size:11px;color:var(--ink-soft);font-weight:700">' + ch.outline + '</span>' : "")
         + '<br><span style="font-size:11px;color:var(--ink-soft);font-weight:700">全' + ch.scenarios.length + '話</span></span>';
-      b.addEventListener("click", function(){ storyChapter = ch; renderStory(); renderStoryEps(); var mn = $("main"); if (mn) mn.scrollTop = Math.max(0, $("storyEps").offsetTop - 8); });
+      b.addEventListener("click", function(){ storyChapter = ch; renderStory(); renderStoryEps(); var se = $("storyEps"); if (se) se.scrollTop = 0; });
       list.appendChild(b);
     });
   });
@@ -2487,7 +2718,7 @@ function startStoryEp(ch, sc){
     playStoryBgm(found.bgm);
     $("dlgBox").classList.add("show");
     drawLine();
-    var mn2 = $("main"); if (mn2) mn2.scrollTop = Math.max(0, $("dlgBox").offsetTop - 8);
+    /* 会話ウィンドウはビューの下端に固定表示される（一覧は CSS で畳まれる） */
   });
 }
 function stopVoice(){ if (voiceAudio){ try { voiceAudio.pause(); } catch(e){} voiceAudio = null; } }
@@ -2567,7 +2798,7 @@ $("dlgText").addEventListener("click", function(){
   if (storyLineIdx >= storyLines.length){
     $("dlgBox").classList.remove("show"); storyLines = null; stopVoice(); stopStoryBgm();
     toast("ストーリーを読み終えました");
-    var mn3 = $("main"); if (mn3) mn3.scrollTop = Math.max(0, $("storyEps").offsetTop - 8);
+    var se3 = $("storyEps"); if (se3) se3.scrollTop = 0;
   } else drawLine();
 });
 renderStory();
@@ -3052,7 +3283,7 @@ function openSideChapter(id){
   STORY_INDEX.forEach(function(c){ if (c.id === id) ch = c; });
   if (!ch) return;
   storyChapter = ch; renderStory(); renderStoryEps();
-  var mn = $("main"); if (mn) mn.scrollTop = Math.max(0, $("storyEps").offsetTop - 8);
+  var se = $("storyEps"); if (se) se.scrollTop = 0;
 }
 
 /* ---------- サイドストーリー（絆MAX解放一覧） ---------- */
@@ -3098,7 +3329,11 @@ function applySys2Live(song, diff, meta, fullCombo, maxCombo){
   var gain = bondGainForCombo(maxCombo);
   if (gain > 0){
     var newly = [];
+    var seenBond = {};
     P.formation.forEach(function(key){
+      /* 絆はカード種別単位の共有状態：同じカードが複数枠あっても付与は1回だけ */
+      if (seenBond[key]) return;
+      seenBond[key] = true;
       var card = cardByKey(key);
       if (!card) return;
       var st = cardState(key), cap = bondCap(card), before = st.bond || 0;
