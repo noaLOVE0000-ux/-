@@ -5067,13 +5067,20 @@ function autoPlayStep(t){
     }
   }
   /* 押し予約：時刻が来たノーツを、その時刻ちょうどで押す。
-     オンにした時点で既に判定窓を過ぎたノーツは押さず、通常どおり流す */
+     フレームが詰まって遅れて見えたノーツも、ゲーム自身の判定窓
+     （見逃しMISSと共通の noteRealDistPx <= JACC.MISS）の中にいる間は
+     押す。押し時刻は timeAnchor 経由でノーツ時刻ちょうどに当てるため、
+     遅れて押しても判定はその時刻で行われる。窓を過ぎたノーツだけは
+     押さず、通常どおり見逃しMISSに流す。
+     （旧仕様は一律0.15秒を超えたノーツを autoQueued のまま見捨てて
+     おり、処理落ちしたフレームの直後のノーツが丸ごと落ちていた。
+     2026-12-13 INMU KING のオートプレイ大量落下の主因） */
   for (var ni = 0; ni < G.notes.length; ni++){
     var n = G.notes[ni];
     if (n.state !== "wait" || n.autoQueued) continue;
     if (t < n.time) continue;
     n.autoQueued = true;
-    if (t - n.time > 0.15) continue;
+    if (noteRealDistPx(t - n.time) > JACC.MISS) continue;
     var key = "a:" + ni;
     G.autoHeld[key] = { releaseAt: n.long ? n.end : n.time + 0.06 };
     contactDownLane(key, n.lane, undefined, undefined, autoPerfTs(n.time));
