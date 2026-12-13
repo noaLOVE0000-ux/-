@@ -61,15 +61,28 @@
         background:var(--bar); border-bottom:3px solid var(--pink);
         padding:6px 12px; z-index:30; flex:0 0 auto;
       }
-      #statusbar .player{ display:flex; align-items:center; gap:8px; min-width:0; }
+      #statusbar .player{ display:flex; align-items:center; gap:8px; min-width:0; flex:0 1 auto; }
+      /* 本家ヘッダー：左端にセンター部員の顔アイコンを角丸四角で大きく置く */
       #statusbar .avatar{
-        width:38px; height:38px; border-radius:50%; flex:0 0 auto;
+        width:52px; height:52px; border-radius:12px; flex:0 0 auto;
         border:2px solid var(--pink); overflow:hidden; background:#ffe3ee;
-        display:flex; align-items:flex-end; justify-content:center;
       }
-      #statusbar .avatar svg{ width:34px; height:34px; }
+      #statusbar .avatar svg{ width:100%; height:100%; display:block; }
+      #statusbar .pinfo{ display:flex; flex-direction:column; gap:1px; min-width:118px; }
       #statusbar .pname{ font-weight:800; font-size:14px; white-space:nowrap; }
       #statusbar .rank{ font-size:11px; color:var(--ink-soft); font-weight:700; }
+      #statusbar .pexp{ display:flex; align-items:center; gap:5px; font-size:10px; font-weight:800; color:var(--ink-soft); margin-top:2px; }
+      #statusbar .pexp .gtrack{ flex:1 1 auto; height:8px; border-radius:5px; background:rgba(120,110,180,.25); overflow:hidden; }
+      #statusbar .pexp .gfill{ height:100%; border-radius:5px; transition:width .3s; }
+      /* 顔アイコンの写り方統一：face 画像を使う全箇所で img を枠いっぱいに
+         cover で収め、顔全体が見えるようにする（下端寄せはしない） */
+      #statusbar .avatar img, .member-slot .face img, .slot-cell .slot-face img,
+      .member-cell .mface img, #gachaStage .gface img, #resRewards .rw-face img{
+        width:100%; height:100%; object-fit:cover; object-position:50% 50%; display:block;
+      }
+      #menuBtn{ flex:0 0 auto; background:none; border:none; padding:0; line-height:0; }
+      #menuBtn img{ height:48px; width:auto; display:block; }
+      #menuBtn:active img{ transform:scale(.94); }
       .gauge{ flex:1 1 auto; min-width:70px; }
       .gauge .glabel{ display:flex; justify-content:space-between; font-size:11px; font-weight:800; color:var(--ink-soft); }
       .gauge .gtrack{ height:10px; border-radius:6px; background:rgba(120,110,180,.25); overflow:hidden; margin-top:2px; }
@@ -113,16 +126,43 @@
         border-top:3px solid var(--pink); z-index:30;
         padding-bottom:max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px));
       }
+      /* 本家 GNavi 実画像ボタン（アイコン＋ラベル焼き込み）。ライブ！だけ本家どおり幅広 */
       #bottomnav button{
-        flex:1; background:none; border:none; padding:7px 2px 6px; min-height:56px;
-        display:flex; flex-direction:column; align-items:center; gap:1px;
-        color:var(--ink-soft); font-weight:800; font-size:11px;
+        flex:1 1 0; background:none; border:none; padding:5px 2px; min-height:56px;
+        display:flex; align-items:center; justify-content:center;
       }
-      #bottomnav button .nico{ font-size:21px; line-height:1; }
-      #bottomnav button.on{ color:var(--pink-d); }
-      #bottomnav button.on .nico{ transform:scale(1.15); }
+      #bottomnav button.wide{ flex:1.43 1 0; }
+      #bottomnav button img{ height:46px; width:auto; max-width:100%; display:block; }
+      #bottomnav button.on{ background:rgba(255,94,138,.14); }
+      #bottomnav button.on img{ transform:translateY(-2px) scale(1.06); filter:brightness(1.1) saturate(1.2); }
       #app.playing #statusbar, #app.playing #bottomnav{ display:none; }
       #app.playing #main{ overflow:hidden; }
+
+      /* ===== ヘッダーメニュー（本家 Common_Menu 風ピンク丸ボタン） ===== */
+      #menuModal{ display:none; position:absolute; inset:0; z-index:96; }
+      #menuModal.show{ display:block; }
+      #menuModal .cm-backdrop{ position:absolute; inset:0; background:rgba(18,10,42,.58); }
+      #menuModal .menu-panel{
+        position:absolute; right:10px; top:66px; width:min(560px,94%);
+        max-height:calc(100% - 84px); overflow-y:auto; -webkit-overflow-scrolling:touch;
+        background:var(--card); border:3px solid var(--pink); border-radius:20px;
+        box-shadow:0 18px 50px rgba(0,0,0,.45); padding:14px; color:var(--ink);
+      }
+      #menuModal .menu-head{ display:flex; align-items:center; justify-content:space-between; font-weight:800; font-size:15px; color:var(--pink-d); margin-bottom:10px; }
+      #menuModal .menu-close{ background:none; border:none; padding:0; line-height:0; }
+      #menuModal .menu-close img{ width:38px; height:36px; display:block; }
+      #menuModal .menu-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+      #menuModal .menu-item{ background:none; border:none; padding:0; line-height:0; width:100%; }
+      #menuModal .menu-item img{ width:100%; height:auto; display:block; }
+      #menuModal .menu-item:active img{ transform:scale(.97); }
+      #menuModal .menu-item.txt{
+        box-sizing:border-box; aspect-ratio:256/74; display:flex; align-items:center; justify-content:center;
+        background:linear-gradient(180deg,#ff7ba9,#ff5583); border:3px solid #fff; border-radius:999px;
+        color:#fff; font-weight:800; font-size:17px; letter-spacing:.08em; line-height:1;
+        box-shadow:0 3px 0 #d6336c, 0 6px 14px rgba(150,20,70,.3); text-shadow:0 1px 2px rgba(150,20,70,.35);
+      }
+      #menuModal .menu-item.txt:active{ transform:scale(.97); }
+      @media (max-width:560px){ #menuModal .menu-grid{ grid-template-columns:1fr; } #menuModal .menu-panel{ top:60px; } }
 
       /* ===== 共通ボタン（本家 com_button_01 様式：角丸長方形・白フチ・下側に濃ピンクの影） ===== */
       .btn{
@@ -264,8 +304,8 @@
         padding:7px 2px 5px; text-align:center; color:var(--ink); box-shadow:var(--shadow); min-height:0;
       }
       .member-slot.center{ border-color:var(--gold); background:linear-gradient(180deg,var(--card),rgba(255,182,46,.14)); }
-      .member-slot .face{ width:46px; height:46px; margin:0 auto; border-radius:50%; overflow:hidden; display:flex; align-items:flex-end; justify-content:center; }
-      .member-slot .face svg{ width:42px; height:42px; }
+      .member-slot .face{ width:46px; height:46px; margin:0 auto; border-radius:50%; overflow:hidden; display:block; }
+      .member-slot .face svg{ width:42px; height:42px; display:block; margin:2px auto; }
       .member-slot .mname{ font-size:12px; font-weight:800; margin-top:3px; }
       .member-slot .mattr{ font-size:10px; font-weight:800; }
       .member-slot .ctag{ font-size:9px; font-weight:800; color:#b57e00; min-height:12px; display:block; }
@@ -288,7 +328,7 @@
       .slot-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
       .slot-cell{ display:flex; align-items:center; gap:7px; text-align:left; background:var(--card); border:2px solid var(--card-line); border-radius:12px; padding:5px 7px; color:var(--ink); min-height:52px; cursor:pointer; }
       .slot-cell:active{ border-color:var(--pink); }
-      .slot-cell .slot-face{ width:38px; height:38px; border-radius:50%; overflow:hidden; flex:0 0 auto; display:flex; align-items:flex-end; justify-content:center; background:rgba(120,110,180,.15); }
+      .slot-cell .slot-face{ width:38px; height:38px; border-radius:50%; overflow:hidden; flex:0 0 auto; display:block; background:rgba(120,110,180,.15); }
       .slot-cell .slot-face img{ width:100%; height:100%; object-fit:cover; display:block; }
       .slot-cell .slot-name{ font-size:11px; font-weight:800; line-height:1.35; min-width:0; }
       .slot-cell.center-slot{ border-color:var(--gold); }
@@ -300,8 +340,8 @@
         background:radial-gradient(ellipse 80% 60% at 50% 0%,rgba(255,255,255,.7),transparent),linear-gradient(180deg,#a78bff,#ff8fb8);
         display:flex; flex-direction:row; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px 16px; padding:16px; box-shadow:var(--shadow);
       }
-      #gachaStage .gface{ width:110px; height:110px; border-radius:50%; background:rgba(255,255,255,.9); overflow:hidden; display:flex; align-items:flex-end; justify-content:center; border:4px solid #fff; }
-      #gachaStage .gface svg{ width:100px; height:100px; }
+      #gachaStage .gface{ width:110px; height:110px; border-radius:50%; background:rgba(255,255,255,.9); overflow:hidden; display:block; border:4px solid #fff; }
+      #gachaStage .gface svg{ width:100px; height:100px; display:block; margin:5px auto; }
       #gachaStage .gname{ color:#fff; font-weight:800; font-size:19px; text-shadow:0 2px 6px rgba(80,0,40,.4); }
       #gachaStage .grar{ font-weight:800; font-size:14px; padding:2px 14px; border-radius:999px; background:#fff; }
       .rar-R{ color:#2b93e6; } .rar-SR{ color:#b57e00; } .rar-UR{ color:#e83e6e; } .rar-SSR{ color:#7a3fd0; }
@@ -426,7 +466,7 @@
         0%{ filter:hue-rotate(0deg) brightness(1.12); } 50%{ filter:hue-rotate(40deg) brightness(1.3); } 100%{ filter:hue-rotate(0deg) brightness(1.12); }
       }
       @media (prefers-reduced-motion: reduce){ #stageWrap.fever{ animation:none; } }
-      #cv{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+      #cv{ position:absolute; inset:0; width:100%; height:100%; display:block; z-index:1; }
       .lane-icon{
         position:absolute; border-radius:50%; transform:translate(-50%,-50%);
         display:flex; align-items:flex-end; justify-content:center; overflow:hidden;
@@ -482,13 +522,15 @@
       }
       #feverBanner.pop{ animation:feverPop 1.1s ease-out forwards; }
       /* 特技発動カットイン（本家 live_cut_in 風：発動部員の立ち絵が画面左から
-         スライドインし、帯の上に名前と特技名を添える。レイヤーはレーンアイコン
-         （.lane-icon の z-index:3）より背面の z-index:2 に置き、アイコンを
-         見た目にも入力にも覆わない。DOM は1つだけ使い回し、発動時は中身の
-         差し替えのみ。アニメーションは JS の WAAPI で transform / opacity のみ。
+         スライドインし、帯の上に名前と特技名を添える。重なり順は本家どおり
+         ステージ背景 → カットイン（z-index:0）→ ノーツ（#cv の z-index:1）→
+         レーンアイコン（z-index:3）→ コンボ/HUD で、カットインはノーツと
+         ボタンの裏側だけに出る。pointer-events:none のため入力も覆わない。
+         DOM は1つだけ使い回し、発動時は中身の差し替えのみ。アニメーションは
+         JS の WAAPI で transform / opacity のみ。
          帯・タグのアクセント色はレアリティ別：N=緑／R=青／SR=ピンク／SSR=金／UR=紫） */
       #skillCutin{
-        position:absolute; left:0; right:0; top:50%; height:68%; z-index:2; pointer-events:none;
+        position:absolute; left:0; right:0; top:50%; height:68%; z-index:0; pointer-events:none;
         transform:translateY(-50%); visibility:hidden;
         color:#fff; --rar:#ffb62e;
       }
@@ -504,7 +546,6 @@
       }
       #skillCutin .sc-art img{
         height:100%; width:auto; max-width:46vw; object-fit:contain; display:block;
-        filter:drop-shadow(0 4px 12px rgba(0,0,0,.5));
       }
       #skillCutin .sc-plate{
         position:absolute; left:34%; right:12px; top:50%; transform:translateY(-50%);
@@ -686,11 +727,11 @@
          なるため、メディアクエリではなく #app.rot 側でも同じ詰め方を適用する。 */
       @media (max-height:520px){
         #statusbar{ padding:4px 10px; }
-        #statusbar .avatar{ width:32px; height:32px; }
-        #statusbar .avatar svg{ width:28px; height:28px; }
+        #statusbar .avatar{ width:44px; height:44px; }
+        #menuBtn img{ height:40px; }
         .gauge .gtrack{ height:7px; }
         #bottomnav button{ min-height:48px; padding:4px 2px 3px; }
-        #bottomnav button .nico{ font-size:18px; }
+        #bottomnav button img{ height:38px; }
         .sec-title{ margin-bottom:6px; padding:3px 12px; font-size:13px; }
         .diff-tabs{ margin-bottom:6px; }
         .diff-tabs button{ padding:4px 10px; min-height:32px; font-size:12px; }
@@ -732,11 +773,11 @@
         #view-unit .home-panel{ padding:8px 10px; }
       }
       #app.rot #statusbar{ padding:4px 10px; }
-      #app.rot #statusbar .avatar{ width:32px; height:32px; }
-      #app.rot #statusbar .avatar svg{ width:28px; height:28px; }
+      #app.rot #statusbar .avatar{ width:44px; height:44px; }
+      #app.rot #menuBtn img{ height:40px; }
       #app.rot .gauge .gtrack{ height:7px; }
       #app.rot #bottomnav button{ min-height:48px; padding:4px 2px 3px; }
-      #app.rot #bottomnav button .nico{ font-size:18px; }
+      #app.rot #bottomnav button img{ height:38px; }
       #app.rot .sec-title{ margin-bottom:6px; padding:3px 12px; font-size:13px; }
       #app.rot .diff-tabs{ margin-bottom:6px; }
       #app.rot .diff-tabs button{ padding:4px 10px; min-height:32px; font-size:12px; }
@@ -831,16 +872,15 @@
       <header id="statusbar">
         <div class="player">
           <div class="avatar" id="sbAvatar"></div>
-          <div>
+          <div class="pinfo">
             <div class="pname" id="sbName">スクールアイドル見習い</div>
             <div class="rank">ランク <span id="sbRank">1</span><span id="sbTitle"></span></div>
+            <div class="pexp"><span>EXP</span><div class="gtrack"><div class="gfill" id="expFill" style="width:0%"></div></div><span id="expText">0%</span></div>
           </div>
         </div>
         <div class="gauge">
           <div class="glabel"><span>LP</span><span><span id="lpNow">100</span>/<span id="lpMax">100</span></span></div>
           <div class="gtrack"><div class="gfill" id="lpFill" style="width:100%"></div></div>
-          <div class="glabel" style="margin-top:3px"><span>EXP</span><span id="expText">0%</span></div>
-          <div class="gtrack"><div class="gfill" id="expFill" style="width:0%"></div></div>
         </div>
         <div class="wallet">
           <span class="wchip"><span class="dia">◆</span><span id="sbGems">50</span></span>
@@ -851,6 +891,7 @@
           <button id="bgmBtn" aria-label="ホームBGMのオン・オフ" title="ホームBGM">♪</button>
           <input id="bgmVol" type="range" min="0" max="100" value="60" aria-label="BGMの音量">
         </div>
+        <button id="menuBtn" aria-label="メニュー" title="メニュー"><img src="assets/Common_Header-01_MenuButton-01.png" alt="メニュー"></button>
       </header>
 
       <main id="main">
@@ -1096,13 +1137,26 @@
       </main>
 
       <nav id="bottomnav">
-        <button data-nav="home" class="on"><span class="nico">⌂</span>ホーム</button>
-        <button data-nav="story"><span class="nico">✎</span>ストーリー</button>
-        <button data-nav="select"><span class="nico">♪</span>ライブ</button>
-        <button data-nav="unit"><span class="nico">♥</span>ユニット</button>
-        <button data-nav="members"><span class="nico">☰</span>部員</button>
-        <button data-nav="gacha"><span class="nico">★</span>勧誘</button>
+        <button data-nav="home" class="on" aria-label="ホーム"><img src="assets/Common_Footer-01_GNaviButton-01.png" alt="ホーム"></button>
+        <button data-nav="story" aria-label="ストーリー"><img src="assets/Common_Footer-01_GNaviButton-02.png" alt="ストーリー"></button>
+        <button data-nav="members" aria-label="部員"><img src="assets/Common_Footer-01_GNaviButton-03.png" alt="部員"></button>
+        <button data-nav="select" class="wide" aria-label="ライブ！"><img src="assets/Common_Footer-01_GNaviButton-04.png" alt="ライブ！"></button>
+        <button data-nav="gacha" aria-label="勧誘"><img src="assets/Common_Footer-01_GNaviButton-07.png" alt="勧誘"></button>
       </nav>
+      <div id="menuModal" role="dialog" aria-modal="true" aria-label="メニュー">
+        <div class="cm-backdrop" onclick="closeMenu()"></div>
+        <div class="menu-panel">
+          <div class="menu-head"><span>メニュー</span><button class="menu-close" onclick="closeMenu()" aria-label="閉じる"><img src="assets/Common_Header-01_MenuButton-02.png" alt="閉じる"></button></div>
+          <div class="menu-grid">
+            <button class="menu-item txt" onclick="closeMenu();show('quests')">課題</button>
+            <button class="menu-item txt" onclick="closeMenu();show('presents')">プレゼント</button>
+            <button class="menu-item" onclick="closeMenu();show('album')" aria-label="アルバム"><img src="assets/Common_Menu-01_GNaviButton-02.png" alt="アルバム"></button>
+            <button class="menu-item" onclick="closeMenu();show('profile')" aria-label="プロフィール"><img src="assets/Common_Menu-01_GNaviButton-05.png" alt="プロフィール"></button>
+            <button class="menu-item" onclick="closeMenu();show('settings')" aria-label="各種設定"><img src="assets/Common_Menu-01_GNaviButton-10.png" alt="各種設定"></button>
+            <button class="menu-item txt" onclick="closeMenu();openLottery()">ロッテリー</button>
+          </div>
+        </div>
+      </div>
       <div id="cardModal" role="dialog" aria-modal="true" aria-label="カード詳細">
         <div class="cm-backdrop" id="cmBackdrop"></div>
         <div class="cm-panel"><div id="cmContent"></div></div>
@@ -1870,6 +1924,9 @@ function show(view){
 document.querySelectorAll("#bottomnav button").forEach(function(b){
   b.addEventListener("click", function(){ if (typeof liveEndTapGuard === "function" && liveEndTapGuard()) return; show(b.getAttribute("data-nav")); });
 });
+function openMenu(){ $("menuModal").classList.add("show"); }
+function closeMenu(){ var m = $("menuModal"); if (m) m.classList.remove("show"); }
+$("menuBtn").addEventListener("click", function(){ openMenu(); });
 $("goLiveBtn").addEventListener("click", function(){ show("select"); });
 $("goUnitBtn").addEventListener("click", function(){ show("unit"); });
 
@@ -4005,47 +4062,42 @@ function cutinRefs(){
   };
   return _cutinRefs;
 }
-/* カットインの立ち絵：リザルトと同じ navi 立ち絵（覚醒済みで r があれば r、なければ n）。
-   navi が無い部員はカードイラストに落とす */
+/* カットインの立ち絵：本家どおり切り抜き（透過）の navi 立ち絵だけを使う
+   （覚醒済みで r があれば r、なければ n）。navi 立ち絵が無い部員は画像を
+   出さず、カード面・顔アイコン・仮絵へのフォールバックはしない */
 function cutinImgUrl(card){
   var pack = RESULT_PACK[card.unitId];
   if (pack){
     var f = (cardState(card.key).awake && pack.r) ? pack.r : (pack.n || pack.r);
     if (f) return ASSET_BASE + "navi/" + f;
   }
-  return cardImg(card);
+  return "";
 }
 function cutinCandidates(card){
-  var list = [], seen = {};
-  function push(u){ if (u && !seen[u]){ seen[u] = 1; list.push(u); } }
-  push(cutinImgUrl(card));
-  push(cardImg(card));
-  push(cardImgLocal(card));
-  push(cardFace(card));
-  push(cardFaceLocal(card));
-  push(PH_FACE);
-  return list;
+  var u = cutinImgUrl(card);
+  return u ? [u] : [];
 }
-/* 編成9人分の立ち絵を先読みし、decode まで済ませて使えるURLを控える */
+/* 編成9人分の立ち絵を先読みし、decode まで済ませて使えるURLを控える。
+   大きな画像の decode がライブ開始直後の一瞬に集中しないよう、部員ごとに
+   開始を少しずつずらす */
 function preloadCutinAssets(){
-  (P.formation || []).forEach(function(key){
+  (P.formation || []).forEach(function(key, idx){
     var card = cardByKey(key);
     if (!card || cutinImgReady[card.key]) return;
     var cands = cutinCandidates(card);
-    var i = 0;
-    var tryNext = function(){
-      if (i >= cands.length){ try { console.warn("[cutin] 立ち絵を読み込めませんでした: " + card.name); } catch(e){} return; }
-      var url = cands[i++];
+    if (!cands.length) return;
+    var url = cands[0];
+    setTimeout(function(){
+      if (cutinImgReady[card.key]) return;
       var im = new Image();
       im.onload = function(){
         var done = function(){ cutinImgReady[card.key] = url; };
         if (im.decode){ var dp = im.decode(); if (dp && dp.then) dp.then(done, done); else done(); }
         else done();
       };
-      im.onerror = tryNext;
+      im.onerror = function(){ try { console.warn("[cutin] 立ち絵を読み込めませんでした: " + card.name); } catch(e){} };
       im.src = url;
-    };
-    tryNext();
+    }, idx * 90);
   });
 }
 var cutinAnims = [];
@@ -4057,7 +4109,13 @@ function showSkillCutin(card){
   var c = cutinRefs();
   if (!c || !card) return;
   var url = cutinImgReady[card.key] || cutinImgUrl(card);
-  if (c.img.getAttribute("src") !== url) c.img.src = url;
+  /* 立ち絵が無い部員は画像を出さず、名前と特技名だけにする（四角い画像は出さない） */
+  if (url){
+    c.art.style.display = "";
+    if (c.img.getAttribute("src") !== url) c.img.src = url;
+  } else {
+    c.art.style.display = "none";
+  }
   c.name.textContent = card.name;
   c.skill.textContent = "「" + card.skill + "」";
   c.root.setAttribute("data-rar", card.rarity || "");
@@ -4704,7 +4762,7 @@ function loop(){
     G.feverUntil = -1; G.feverGauge = 0; stage.classList.remove("fever"); updateHUD();
   }
   draw(t);
-  if (G.audioMode === "file" && G.audioEl && G.audioEl.ended && !G.over) finishLive();
+  if (G.audioMode === "file" && G.audioEl && G.audioEl.ended && G.audioEl.currentTime > 0 && !G.over) finishLive();   /* currentTime>0：事前許可用の無音WAV（長さ0・再生済みで ended が立つ）を曲の終了と誤認しないため */
   if (t > G.endTime + 1.2 && !G.over) finishLive();
 }
 /* ---------- ノーツテクスチャ（本家 ef_315_notes を埋め込み） ---------- */
