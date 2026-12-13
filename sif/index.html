@@ -336,7 +336,11 @@
       .member-slot .face img{ width:100%; height:100%; object-fit:cover; display:block; }
       #view-members{ padding:14px; }
       /* 部員一覧：グリッドの容器だけが枠内スクロールする */
-      #memberList{ flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+      /* 部員一覧：スクロール容器(#memberList)自体をグリッドにし、セルをその直接の子にする
+         （#songList／#epList と同じ形。ラッパーを挟むとセルが容器の枠外扱いになりやすい） */
+      #memberList{ display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; align-content:start; max-width:900px; width:100%; margin:0 auto; flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+      #memberList .member-grid{ display:contents; }
+      #memberList > p{ grid-column:1 / -1; }
       .member-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; max-width:900px; margin:0 auto; }
       .member-cell{ background:var(--card); border:2px solid var(--card-line); border-radius:14px; padding:8px 6px; text-align:center; color:var(--ink); box-shadow:var(--shadow); display:flex; flex-direction:column; align-items:center; gap:3px; }
       .member-cell .mface{ width:64px; height:64px; border-radius:12px; overflow:hidden; display:block; background:rgba(120,110,180,.15); }
@@ -727,12 +731,15 @@
         #view-select .song-meta .stitle{ font-size:14px; }
         /* ユニット編成：固定部（バー＋編成列＋合計）を詰め、詳細だけが枠内スクロールする */
         #view-unit{ padding:8px 10px; }
-        #unitBar{ padding:6px 8px; margin-bottom:6px; }
-        .unit-tools{ margin-top:6px; }
+        #unitBar{ padding:5px 8px; margin-bottom:6px; }
+        #view-unit .unit-tab{ min-height:32px; padding:4px 12px; font-size:12px; }
+        #view-unit .unit-name-input{ min-height:36px; }
+        #view-unit .unit-tools{ margin-top:6px; }
+        #view-unit .unit-tools .btn{ min-height:34px; padding:5px 14px; }
         #view-unit .formation{ gap:5px; margin-bottom:6px; }
-        #view-unit .member-slot{ padding:4px 1px 3px; border-width:2px; border-radius:12px; }
-        #view-unit .member-slot .face{ width:30px; height:30px; }
-        #view-unit .member-slot .face svg{ width:27px; height:27px; }
+        #view-unit .member-slot{ padding:3px 1px 2px; border-width:2px; border-radius:12px; }
+        #view-unit .member-slot .face{ width:26px; height:26px; }
+        #view-unit .member-slot .face svg{ width:23px; height:23px; }
         #view-unit .member-slot .mname{ font-size:10px; margin-top:1px; }
         #view-unit .member-slot .mattr{ font-size:9px; }
         #view-unit .member-slot .ctag{ font-size:8px; min-height:10px; }
@@ -769,12 +776,15 @@
       #app.rot #view-select .jacket .jicon{ font-size:20px; }
       #app.rot #view-select .song-meta .stitle{ font-size:14px; }
       #app.rot #view-unit{ padding:8px 10px; }
-      #app.rot #unitBar{ padding:6px 8px; margin-bottom:6px; }
-      #app.rot .unit-tools{ margin-top:6px; }
+      #app.rot #unitBar{ padding:5px 8px; margin-bottom:6px; }
+      #app.rot #view-unit .unit-tab{ min-height:32px; padding:4px 12px; font-size:12px; }
+      #app.rot #view-unit .unit-name-input{ min-height:36px; }
+      #app.rot #view-unit .unit-tools{ margin-top:6px; }
+      #app.rot #view-unit .unit-tools .btn{ min-height:34px; padding:5px 14px; }
       #app.rot #view-unit .formation{ gap:5px; margin-bottom:6px; }
-      #app.rot #view-unit .member-slot{ padding:4px 1px 3px; border-width:2px; border-radius:12px; }
-      #app.rot #view-unit .member-slot .face{ width:30px; height:30px; }
-      #app.rot #view-unit .member-slot .face svg{ width:27px; height:27px; }
+      #app.rot #view-unit .member-slot{ padding:3px 1px 2px; border-width:2px; border-radius:12px; }
+      #app.rot #view-unit .member-slot .face{ width:26px; height:26px; }
+      #app.rot #view-unit .member-slot .face svg{ width:23px; height:23px; }
       #app.rot #view-unit .member-slot .mname{ font-size:10px; margin-top:1px; }
       #app.rot #view-unit .member-slot .mattr{ font-size:9px; }
       #app.rot #view-unit .member-slot .ctag{ font-size:8px; min-height:10px; }
@@ -794,6 +804,7 @@
         #view-home .home-actions, #view-home .home-menu{ gap:6px; }
         #view-home .home-panel{ padding:8px 10px; }
         #view-home .home-panel h3{ font-size:12px; margin-bottom:4px; }
+        #view-home .home-panel p{ font-size:11px; line-height:1.55; }
         /* 背の低い画面ではおすすめ全8曲を2カラムの小型行で枠内に収める（スクロールなしで全曲押せる） */
         #view-home #recList{ display:grid; grid-template-columns:1fr 1fr; gap:3px 8px; align-content:start; overflow-x:hidden; }
         #view-home .rec-song{ min-height:27px; padding:2px 3px; font-size:11px; gap:5px; min-width:0; }
@@ -816,6 +827,7 @@
       #app.rot #view-home .home-actions, #app.rot #view-home .home-menu{ gap:6px; }
       #app.rot #view-home .home-panel{ padding:8px 10px; }
       #app.rot #view-home .home-panel h3{ font-size:12px; margin-bottom:4px; }
+      #app.rot #view-home .home-panel p{ font-size:11px; line-height:1.55; }
       #app.rot #view-home #recList{ display:grid; grid-template-columns:1fr 1fr; gap:3px 8px; align-content:start; overflow-x:hidden; }
       #app.rot #view-home .rec-song{ min-height:27px; padding:2px 3px; font-size:11px; gap:5px; min-width:0; }
       #app.rot #view-home .rec-song .mini-jacket{ width:22px; height:22px; font-size:12px; border-radius:6px; }
@@ -1844,7 +1856,7 @@ var curView = "home";
 function show(view){
   curView = view;
   document.querySelectorAll(".view").forEach(function(v){ v.classList.remove("active"); });
-  var vel = $("view-" + view); if (vel) vel.classList.add("active");
+  var vel = $("view-" + view); if (vel){ vel.classList.add("active"); vel.scrollTop = 0; vel.scrollLeft = 0; }
   document.querySelectorAll("#bottomnav button").forEach(function(b){
     b.classList.toggle("on", b.getAttribute("data-nav") === view);
   });
