@@ -742,13 +742,18 @@
         #view-select.active{
           display:grid; column-gap:10px; padding:8px 10px;
           grid-template-columns:1fr 1fr;
-          grid-template-rows:auto auto auto minmax(0,1fr) auto;
+          grid-template-rows:auto auto auto minmax(48px,1fr) auto;
           grid-template-areas:"title search" "group attr" "diff speed" "list list" "bar bar";
         }
         #view-select .sec-title{ grid-area:title; align-self:center; justify-self:start; margin-bottom:0; }
         #view-select .search-row{ grid-area:search; margin-bottom:0; align-self:center; min-width:0; }
         #groupTabs{ grid-area:group; } #attrTabs{ grid-area:attr; } #diffTabs{ grid-area:diff; }
         #view-select .speed-ctl{ grid-area:speed; margin-bottom:0; align-self:center; min-width:0; }
+        /* タブ行は絶対に折り返さない：折り返すと auto 行が膨らみ、曲リスト行が
+           潰れて曲を選べなくなる（アプリ版・回転表示で実測）。ボタンは列幅に
+           均等配分して1行に収める。 */
+        #view-select .diff-tabs{ flex-wrap:nowrap; }
+        #view-select .diff-tabs button{ flex:1 1 0; min-width:0; white-space:nowrap; padding:4px 2px; font-size:11px; }
         #songList{ grid-area:list; }
         #startBar{ grid-area:bar; margin-top:6px; padding:6px 10px; }
         #sbJacket{ width:38px; height:38px; }
@@ -788,13 +793,16 @@
       #app.rot #view-select.active{
         display:grid; column-gap:10px; padding:8px 10px;
         grid-template-columns:1fr 1fr;
-        grid-template-rows:auto auto auto minmax(0,1fr) auto;
+        grid-template-rows:auto auto auto minmax(48px,1fr) auto;
         grid-template-areas:"title search" "group attr" "diff speed" "list list" "bar bar";
       }
       #app.rot #view-select .sec-title{ grid-area:title; align-self:center; justify-self:start; margin-bottom:0; }
       #app.rot #view-select .search-row{ grid-area:search; margin-bottom:0; align-self:center; min-width:0; }
       #app.rot #groupTabs{ grid-area:group; } #app.rot #attrTabs{ grid-area:attr; } #app.rot #diffTabs{ grid-area:diff; }
       #app.rot #view-select .speed-ctl{ grid-area:speed; margin-bottom:0; align-self:center; min-width:0; }
+      /* タブ行は絶対に折り返さない（同上：折り返しで曲リスト行が潰れるのを防ぐ）。 */
+      #app.rot #view-select .diff-tabs{ flex-wrap:nowrap; }
+      #app.rot #view-select .diff-tabs button{ flex:1 1 0; min-width:0; white-space:nowrap; padding:4px 2px; font-size:11px; }
       #app.rot #songList{ grid-area:list; }
       #app.rot #startBar{ grid-area:bar; margin-top:6px; padding:6px 10px; }
       #app.rot #sbJacket{ width:38px; height:38px; }
