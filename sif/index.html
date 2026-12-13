@@ -1638,6 +1638,7 @@ function show(view){
   try{ if (view === "album") renderAlbum(); }catch(e){}
   try{ if (view === "profile") renderProfile(); }catch(e){}
   try{ if (view === "settings") renderSettings(); }catch(e){}
+  try{ if (view === "story") renderStoryEps(); }catch(e){}
   try{ if (typeof bgmUpdate === "function") bgmUpdate(); }catch(e){}
   try{ if (typeof bgmSetForView === "function") bgmSetForView(view); }catch(e){}
   try{ if (view !== "result" && typeof stopResultVoice === "function") stopResultVoice(); }catch(e){}
