@@ -49,6 +49,7 @@
       }
       #app.rot #rot{
         position:absolute; left:50%; top:50%;
+        transform-origin:center center;
         transform:translate(-50%,-50%) rotate(90deg);
       }
       h1,h2,h3,p{ margin:0; }
@@ -147,7 +148,10 @@
       #view-home .home-stage{ grid-area:stage; }
       #view-home .home-actions{ grid-area:actions; margin-top:0; }
       #view-home .home-panel{ margin-top:0; overflow-y:auto; }
-      #view-home .home-panel:nth-child(3){ grid-area:rec; }
+      /* おすすめパネルは見出しを固定し、曲リスト容器（#recList）だけがスクロールする。
+         パネル自体ははみ出さないので、下の「あそびかた」パネルと重ならない。 */
+      #view-home .home-panel:nth-child(3){ grid-area:rec; display:flex; flex-direction:column; overflow:hidden; }
+      #recList{ flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
       #view-home .home-panel:nth-child(4){ grid-area:how; }
       .home-stage{
         position:relative; border-radius:22px; overflow:hidden; min-height:0; height:100%;
@@ -362,6 +366,14 @@
       #storyEps .ep-card{ margin-bottom:0; }
       #storyEps > p{ grid-column:1 / -1; }
       #sideStoryBox{ flex:0 1 auto; min-height:0; max-height:32%; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+      /* 章を選んだら話一覧に場所を譲る（項目が画面の下に押し込まれて見切れるのを防ぐ） */
+      #view-story.ep-open #epList{ flex:0 1 auto; max-height:30%; }
+      #view-story.ep-open #storyEps{ flex:1 1 auto; max-height:none; }
+      /* 低い画面（回転表示など）では説明文を畳み、会話ステージを縮めて全体を収める */
+      @media (max-height:540px){
+        #view-story .sec-sub{ display:none; }
+        #dlgStage{ height:118px; }
+      }
       #view-story:has(#dlgBox.show) #epList,
       #view-story:has(#dlgBox.show) #storyEps,
       #view-story:has(#dlgBox.show) #sideStoryBox{ display:none; }
@@ -693,16 +705,19 @@
         .diff-tabs{ margin-bottom:6px; }
         .diff-tabs button{ padding:4px 10px; min-height:32px; font-size:12px; }
         .speed-row{ margin-bottom:6px; }
-        #view-select{
+        /* display:grid は .active の時だけ。無条件に書くと .view{display:none} より
+           特異度が高く、非表示のはずの曲選択が常時描画されて他ビューの下に潜り、
+           検索欄が #main に切られる事故になる（実測で確認済み）。 */
+        #view-select.active{
           display:grid; column-gap:10px; padding:8px 10px;
           grid-template-columns:1fr 1fr;
-          grid-template-rows:auto auto auto 1fr auto;
+          grid-template-rows:auto auto auto minmax(0,1fr) auto;
           grid-template-areas:"title search" "group attr" "diff speed" "list list" "bar bar";
         }
-        #view-select .sec-title{ grid-area:title; align-self:center; margin-bottom:0; }
-        #view-select .speed-row:has(#songSearch){ grid-area:search; margin-bottom:0; align-self:center; }
+        #view-select .sec-title{ grid-area:title; align-self:center; justify-self:start; margin-bottom:0; }
+        #view-select .search-row{ grid-area:search; margin-bottom:0; align-self:center; min-width:0; }
         #groupTabs{ grid-area:group; } #attrTabs{ grid-area:attr; } #diffTabs{ grid-area:diff; }
-        #view-select .speed-row:has(#speedBtns){ grid-area:speed; margin-bottom:0; align-self:center; }
+        #view-select .speed-ctl{ grid-area:speed; margin-bottom:0; align-self:center; min-width:0; }
         #songList{ grid-area:list; }
         #startBar{ grid-area:bar; margin-top:6px; padding:6px 10px; }
         #sbJacket{ width:38px; height:38px; }
@@ -710,6 +725,18 @@
         #view-select .jacket{ width:48px; height:48px; border-radius:10px; }
         #view-select .jacket .jicon{ font-size:20px; }
         #view-select .song-meta .stitle{ font-size:14px; }
+        /* ユニット編成：固定部（バー＋編成列＋合計）を詰め、詳細だけが枠内スクロールする */
+        #view-unit{ padding:8px 10px; }
+        #unitBar{ padding:6px 8px; margin-bottom:6px; }
+        .unit-tools{ margin-top:6px; }
+        #view-unit .formation{ gap:5px; margin-bottom:6px; }
+        #view-unit .member-slot{ padding:4px 1px 3px; border-width:2px; border-radius:12px; }
+        #view-unit .member-slot .face{ width:30px; height:30px; }
+        #view-unit .member-slot .face svg{ width:27px; height:27px; }
+        #view-unit .member-slot .mname{ font-size:10px; margin-top:1px; }
+        #view-unit .member-slot .mattr{ font-size:9px; }
+        #view-unit .member-slot .ctag{ font-size:8px; min-height:10px; }
+        #view-unit .home-panel{ padding:8px 10px; }
       }
       #app.rot #statusbar{ padding:4px 10px; }
       #app.rot #statusbar .avatar{ width:32px; height:32px; }
@@ -721,16 +748,19 @@
       #app.rot .diff-tabs{ margin-bottom:6px; }
       #app.rot .diff-tabs button{ padding:4px 10px; min-height:32px; font-size:12px; }
       #app.rot .speed-row{ margin-bottom:6px; }
-      #app.rot #view-select{
+      /* ここも display:grid は .active の時だけ（同上の常時描画事故の防止）。
+         エリア指定は :has() に頼らず、行に付けた専用クラスで結ぶ
+         （:has() 非対応の WebView で検索行が暗黙行へ落ちて切れるのを防ぐ）。 */
+      #app.rot #view-select.active{
         display:grid; column-gap:10px; padding:8px 10px;
         grid-template-columns:1fr 1fr;
-        grid-template-rows:auto auto auto 1fr auto;
+        grid-template-rows:auto auto auto minmax(0,1fr) auto;
         grid-template-areas:"title search" "group attr" "diff speed" "list list" "bar bar";
       }
-      #app.rot #view-select .sec-title{ grid-area:title; align-self:center; margin-bottom:0; }
-      #app.rot #view-select .speed-row:has(#songSearch){ grid-area:search; margin-bottom:0; align-self:center; }
+      #app.rot #view-select .sec-title{ grid-area:title; align-self:center; justify-self:start; margin-bottom:0; }
+      #app.rot #view-select .search-row{ grid-area:search; margin-bottom:0; align-self:center; min-width:0; }
       #app.rot #groupTabs{ grid-area:group; } #app.rot #attrTabs{ grid-area:attr; } #app.rot #diffTabs{ grid-area:diff; }
-      #app.rot #view-select .speed-row:has(#speedBtns){ grid-area:speed; margin-bottom:0; align-self:center; }
+      #app.rot #view-select .speed-ctl{ grid-area:speed; margin-bottom:0; align-self:center; min-width:0; }
       #app.rot #songList{ grid-area:list; }
       #app.rot #startBar{ grid-area:bar; margin-top:6px; padding:6px 10px; }
       #app.rot #sbJacket{ width:38px; height:38px; }
@@ -738,29 +768,62 @@
       #app.rot #view-select .jacket{ width:48px; height:48px; border-radius:10px; }
       #app.rot #view-select .jacket .jicon{ font-size:20px; }
       #app.rot #view-select .song-meta .stitle{ font-size:14px; }
+      #app.rot #view-unit{ padding:8px 10px; }
+      #app.rot #unitBar{ padding:6px 8px; margin-bottom:6px; }
+      #app.rot .unit-tools{ margin-top:6px; }
+      #app.rot #view-unit .formation{ gap:5px; margin-bottom:6px; }
+      #app.rot #view-unit .member-slot{ padding:4px 1px 3px; border-width:2px; border-radius:12px; }
+      #app.rot #view-unit .member-slot .face{ width:30px; height:30px; }
+      #app.rot #view-unit .member-slot .face svg{ width:27px; height:27px; }
+      #app.rot #view-unit .member-slot .mname{ font-size:10px; margin-top:1px; }
+      #app.rot #view-unit .member-slot .mattr{ font-size:9px; }
+      #app.rot #view-unit .member-slot .ctag{ font-size:8px; min-height:10px; }
+      #app.rot #view-unit .home-panel{ padding:8px 10px; }
 
       /* ホーム（背の低い画面／回転表示）：ステージ＋操作列の下に、2枚のパネルを
          横並びの固定高で置く。各パネルは内部スクロールで全件たどれる。 */
       @media (max-height:520px){
         #view-home{
           grid-template-columns:1.5fr 1fr;
-          grid-template-rows:minmax(0,1fr) 106px;
+          grid-template-rows:minmax(0,1fr) 160px;
           grid-template-areas:"stage actions" "rec how";
           gap:8px; padding:8px;
         }
-        #view-home .home-actions .btn{ min-width:0; min-height:38px; font-size:14px; padding:7px 10px; }
-        #view-home .home-menu .btn{ min-height:32px; font-size:12px; padding:5px 6px; }
+        #view-home .home-actions .btn{ min-width:0; min-height:34px; font-size:14px; padding:6px 10px; }
+        #view-home .home-menu .btn{ min-height:27px; font-size:11px; padding:4px 6px; }
         #view-home .home-actions, #view-home .home-menu{ gap:6px; }
+        #view-home .home-panel{ padding:8px 10px; }
+        #view-home .home-panel h3{ font-size:12px; margin-bottom:4px; }
+        /* 背の低い画面ではおすすめ全8曲を2カラムの小型行で枠内に収める（スクロールなしで全曲押せる） */
+        #view-home #recList{ display:grid; grid-template-columns:1fr 1fr; gap:3px 8px; align-content:start; overflow-x:hidden; }
+        #view-home .rec-song{ min-height:27px; padding:2px 3px; font-size:11px; gap:5px; min-width:0; }
+        #view-home .rec-song .mini-jacket{ width:22px; height:22px; font-size:12px; border-radius:6px; }
+        #view-home .rec-song > span:nth-child(2){ display:block; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        #view-home .rec-song > span:nth-child(3){ display:none; }
+        /* 吹き出しは左に寄せ、センターカードは右に寄せて重ならないようにする */
+        #view-home .home-stage{ justify-content:flex-end; }
+        #view-home .home-chara{ margin-right:14px; }
+        #view-home .bubble{ font-size:12px; padding:7px 10px; left:10px; right:auto; max-width:250px; }
       }
       #app.rot #view-home{
         grid-template-columns:1.5fr 1fr;
-        grid-template-rows:minmax(0,1fr) 106px;
+        grid-template-rows:minmax(0,1fr) 160px;
         grid-template-areas:"stage actions" "rec how";
         gap:8px; padding:8px;
       }
-      #app.rot #view-home .home-actions .btn{ min-width:0; min-height:38px; font-size:14px; padding:7px 10px; }
-      #app.rot #view-home .home-menu .btn{ min-height:32px; font-size:12px; padding:5px 6px; }
+      #app.rot #view-home .home-actions .btn{ min-width:0; min-height:34px; font-size:14px; padding:6px 10px; }
+      #app.rot #view-home .home-menu .btn{ min-height:27px; font-size:11px; padding:4px 6px; }
       #app.rot #view-home .home-actions, #app.rot #view-home .home-menu{ gap:6px; }
+      #app.rot #view-home .home-panel{ padding:8px 10px; }
+      #app.rot #view-home .home-panel h3{ font-size:12px; margin-bottom:4px; }
+      #app.rot #view-home #recList{ display:grid; grid-template-columns:1fr 1fr; gap:3px 8px; align-content:start; overflow-x:hidden; }
+      #app.rot #view-home .rec-song{ min-height:27px; padding:2px 3px; font-size:11px; gap:5px; min-width:0; }
+      #app.rot #view-home .rec-song .mini-jacket{ width:22px; height:22px; font-size:12px; border-radius:6px; }
+      #app.rot #view-home .rec-song > span:nth-child(2){ display:block; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      #app.rot #view-home .rec-song > span:nth-child(3){ display:none; }
+      #app.rot #view-home .home-stage{ justify-content:flex-end; }
+      #app.rot #view-home .home-chara{ margin-right:14px; }
+      #app.rot #view-home .bubble{ font-size:12px; padding:7px 10px; left:10px; right:auto; max-width:250px; }
 
     </style>
   </head>
@@ -840,11 +903,11 @@
         <section id="view-select" class="view">
           <h2 class="sec-title">ライブ</h2>
           <p class="sec-sub">収録は全401曲で、本家スクフェスの譜面があるのは400曲です。うち8曲は音源・譜面とも内蔵ですぐ遊べます。残りの曲も外部の置き場から音源・譜面を読み込んで遊べます。GEMSTONE “DE-A-I” は譜面自体がないため遊べません（カードに「譜面なし」と表示されます）。『ジングルベルがとまらない』は MASTER の譜面だけ本家データに無いため、その難易度だけ選べません。曲と難易度を選んでライブスタート！　タップ・長押し・同時押しに加えて、矢印ノーツはフリック（なぞる）でもタップでもOK、星ノーツはタップです。</p>
-          <div class="speed-row"><span>曲を検索</span><input id="songSearch" type="search" placeholder="曲名を入力" style="flex:1;min-width:140px;border:2px solid var(--card-line);border-radius:999px;padding:7px 14px;font:inherit;font-size:13px;font-weight:700;background:var(--card);color:var(--ink)"></div>
+          <div class="speed-row search-row"><span>曲を検索</span><input id="songSearch" type="search" placeholder="曲名を入力" style="flex:1;min-width:0;border:2px solid var(--card-line);border-radius:999px;padding:7px 14px;font:inherit;font-size:13px;font-weight:700;background:var(--card);color:var(--ink)"></div>
           <div class="diff-tabs" id="groupTabs"></div>
           <div class="diff-tabs" id="attrTabs"></div>
           <div class="diff-tabs" id="diffTabs"></div>
-          <div class="speed-row"><span>ノーツ速度</span><span id="speedBtns"></span></div>
+          <div class="speed-row speed-ctl"><span>ノーツ速度</span><span id="speedBtns"></span></div>
           <div id="songList"></div>
           <div id="startBar">
             <img id="sbJacket" alt="" onerror="this.style.display='none'">
@@ -1803,6 +1866,7 @@ function show(view){
   try{ if (typeof bgmSetForView === "function") bgmSetForView(view); }catch(e){}
   try{ if (view !== "result" && typeof stopResultVoice === "function") stopResultVoice(); }catch(e){}
   try{ if (view !== "story" && typeof stopVoice === "function") stopVoice(); }catch(e){}
+  try{ if (view !== "story" && typeof stopStoryBgm === "function") stopStoryBgm(); }catch(e){}
   saveState();
 }
 document.querySelectorAll("#bottomnav button").forEach(function(b){
@@ -1960,6 +2024,17 @@ function renderSelect(){
 }
 $("songSearch").addEventListener("input", function(){ songQuery = this.value.trim(); renderSelect(); });
 $("startBtn").addEventListener("click", function(){
+  /* iOS Safari 対策：タップ（ジェスチャ）の中で音源要素を一度再生し、
+     その要素では後の play() が許可されるようにする。beginAudio は
+     この要素を使い回す（新規要素の play() はタイマー経由だと弾かれる） */
+  try{
+    var _bl = new Audio();
+    _bl.muted = true;
+    _bl.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+    var _bp = _bl.play(); if (_bp && _bp.catch) _bp.catch(function(){});
+    window.__liveAudioEl = _bl;
+    setTimeout(function(){ try{ _bl.pause(); _bl.muted = false; }catch(e){} }, 400);
+  }catch(e){}
   var song = SONGS[P.selSong];
   var dName = effDiff(song);
   if (!hasAnyChart(song)){ toast("この曲は譜面データがないため遊べません"); return; }
@@ -2668,6 +2743,7 @@ function renderStory(){
   });
 }
 function renderStoryEps(){
+  var _vs = $("view-story"); if (_vs) _vs.classList.toggle("ep-open", !!storyChapter);
   renderSideStories();
   var box = $("storyEps"); box.innerHTML = "";
   if (!storyChapter){
@@ -2721,19 +2797,34 @@ function startStoryEp(ch, sc){
     /* 会話ウィンドウはビューの下端に固定表示される（一覧は CSS で畳まれる） */
   });
 }
-function stopVoice(){ if (voiceAudio){ try { voiceAudio.pause(); } catch(e){} voiceAudio = null; } }
+var voiceWanted = false;
+function stopVoice(){ voiceWanted = false; if (voiceAudio){ try { voiceAudio.pause(); } catch(e){} } }
 /* ストーリーBGM（本家マスター指定の曲を話の間ループ再生。ボイスより小さめ） */
 var storyBgmAudio = null;
-function stopStoryBgm(){ if (storyBgmAudio){ try { storyBgmAudio.pause(); } catch(e){} storyBgmAudio = null; } }
+var storyBgmWanted = false;
+function stopStoryBgm(){ storyBgmWanted = false; if (storyBgmAudio){ try { storyBgmAudio.pause(); } catch(e){} } }
 function playStoryBgm(bgm){
   stopStoryBgm();
   if (!bgm) return;
-  storyBgmAudio = new Audio(ASSET_BASE + "story/bgm/" + bgm);
+  /* 二重再生防止：話のBGMが流れる間はホームBGMを止める（どちらも BGM_102 の話が多い） */
+  if (typeof bgmEl !== "undefined" && bgmEl){ try { bgmEl.pause(); } catch(e){} }
+  if (!storyBgmAudio) storyBgmAudio = new Audio();
+  storyBgmAudio.src = ASSET_BASE + "story/bgm/" + bgm;
   storyBgmAudio.loop = true;
   storyBgmAudio.volume = 0.5;
+  storyBgmWanted = true;
   var pr = storyBgmAudio.play();
   if (pr && pr.catch) pr.catch(function(){});
 }
+/* iOS Safari はジェスチャ外の play() を弾くため、再生意思のある音声は
+   次のタップ（ジェスチャ）で再開を試みる。これで非同期読み込み後に
+   始まる話ボイス・話BGM・ライブ音源が無音のまま止まるのを防ぐ */
+function audioGestureRetry(){
+  try{ if (voiceWanted && voiceAudio && voiceAudio.paused){ var p1 = voiceAudio.play(); if (p1 && p1.catch) p1.catch(function(){}); } }catch(e){}
+  try{ if (storyBgmWanted && storyBgmAudio && storyBgmAudio.paused){ var p2 = storyBgmAudio.play(); if (p2 && p2.catch) p2.catch(function(){}); } }catch(e){}
+  try{ if (window.G && G.audioEl && G.audioStarted && !G.paused && !G.over && G.audioEl.paused){ var p3 = G.audioEl.play(); if (p3 && p3.catch) p3.catch(function(){}); } }catch(e){}
+}
+document.addEventListener("pointerdown", function(){ audioGestureRetry(); }, true);
 /* その話で使う立ち絵を先読みして、台詞送りで切り替えが遅れないようにする */
 function preloadStoryImages(lines){
   var seen = {};
@@ -2786,8 +2877,10 @@ function drawLine(){
   $("dlgLine").textContent = line.text;
   stopVoice();
   if (line.voice_ogg){
-    voiceAudio = new Audio(ASSET_BASE + "story/" + line.voice_ogg);
+    if (!voiceAudio) voiceAudio = new Audio();
+    voiceAudio.src = ASSET_BASE + "story/" + line.voice_ogg;
     voiceAudio.volume = 0.9;
+    voiceWanted = true;
     var pr = voiceAudio.play();
     if (pr && pr.catch) pr.catch(function(){});
   }
@@ -2797,6 +2890,7 @@ $("dlgText").addEventListener("click", function(){
   storyLineIdx++;
   if (storyLineIdx >= storyLines.length){
     $("dlgBox").classList.remove("show"); storyLines = null; stopVoice(); stopStoryBgm();
+    try { bgmUpdate(); } catch(e){}
     toast("ストーリーを読み終えました");
     var se3 = $("storyEps"); if (se3) se3.scrollTop = 0;
   } else drawLine();
@@ -3986,7 +4080,9 @@ function startLive(song, diff, chartData){
 }
 function beginAudio(song){
   if (G.audioMode === "file"){
-    var a = new Audio();
+    var a = window.__liveAudioEl || new Audio();
+    window.__liveAudioEl = null;
+    if (a.muted) a.muted = false;
     a.addEventListener("error", function(){
       if (!G || G.over) return;
       endLiveCommon(); G = null;
@@ -4013,8 +4109,9 @@ function beginAudio(song){
         a.src = song.audioUrl;   /* フォールバック：従来どおりのストリーミング */
       } else {
         if (!entry) prefetchSongAudio(song);
-        g.loadTimer = setTimeout(tryStart, 250);
-        return;
+        if (!g._tryStartAt) g._tryStartAt = Date.now();
+        if (Date.now() - g._tryStartAt < 6000){ g.loadTimer = setTimeout(tryStart, 250); return; }
+        a.src = song.audioUrl;   /* 先読みが長引く場合はストリーミングへ切り替える */
       }
       g.audioStarted = true; g.audioWaiting = false;
       if (!g.paused) a.play().catch(function(){});
