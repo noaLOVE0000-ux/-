@@ -1897,6 +1897,17 @@ function availDiffs(song){
   return DIFFS.map(function(d){ return d.id; }).filter(function(id){ return !!song.diffs[id]; });
 }
 function hasAnyChart(song){ return availDiffs(song).length > 0; }
+/* 曲を選んだ時、選択中の難易度にその曲の譜面が無ければ、ある難易度の中で
+   一番高いものへ P.diff 自体を切り替える（表示の代用ではなく選択の切替。
+   「曲はあるのに譜面なしで開始できない」状態を作らないため）。
+   譜面が1つも無い曲では切り替えない。切り替えたら true を返す。 */
+function ensureSongDiff(song){
+  if (!song || !hasAnyChart(song)) return false;
+  if (song.diffs[P.diff]) return false;
+  var av = availDiffs(song);
+  P.diff = av[av.length - 1];
+  return true;
+}
 /* ---------- 本家譜面の読み込みと変換 ----------
    譜面タプル: [時刻差分ms, レーン(0=左端〜8=右端, 本家position-1), 種別, 長さms]
    種別: 0=タップ 1=星（タップ扱い） 2=長押し 3=スイング（フリック） */
@@ -2561,6 +2572,9 @@ function renderSelect(){
     cfPos = 0;
     if (cfList.length) P.selSong = cfList[0];
   }
+  /* 選択中の曲に現在の難易度の譜面が無ければ、ある難易度へ切り替えて
+     描き直す（難易度帯と速度表示を新しい難易度で揃えるため1回だけ再描画） */
+  if (cfList.length && ensureSongDiff(SONGS[P.selSong])){ renderSelect(); return; }
   cfDragPx = 0;
   var track = $("cfTrack"); track.innerHTML = "";
   cfList.forEach(function(gi, pos){
@@ -2621,6 +2635,13 @@ function cfSetIndex(pos){
   cfPos = pos;
   P.selSong = cfList[pos];
   cfDragPx = 0;
+  /* 送った先の曲に現在の難易度の譜面が無ければ、ある難易度へ切り替えて
+     描き直す（難易度帯のハイライトも新しい難易度に揃える） */
+  if (ensureSongDiff(SONGS[P.selSong])){
+    renderSelect();
+    if (typeof saveSoon === "function") saveSoon();
+    return;
+  }
   updateCfInfo();
   layoutCf();
   if (typeof saveSoon === "function") saveSoon();
