@@ -896,8 +896,27 @@
        表示する。home-chara は舞台の全幅・全高を使い、立ち絵は下端中央にそろえて
        収める（舞台からのはみ出し・下部への沈み込みを防ぐ）。 */
     .home-chara{ flex:1 1 auto; width:auto; max-width:none; min-width:0; height:100%; display:flex; align-items:flex-end; justify-content:center; }
-    .home-chara .home-navi{ height:100%; max-height:100%; width:auto; max-width:100%; object-fit:contain; display:block; }
+    /* navi 立ち絵だけは足元をフッター上端に立たせる：舞台（画面全面）の下端は
+       画面下端＝フッターの裏にあるため、高さを舞台高さからフッター高さ分だけ
+       短くし、下端アンカー（margin-bottom＝フッター高さ）で持ち上げる。
+       これで絵の可視下端がフッター上端に一致し、靴まで見える。画像の上端は
+       舞台の上端（画面上端）のままなので、頭は上部バーのすぐ下に来る大きさを保つ。
+       背景の舞台レイヤー自体と home-cardimg は従来どおり変更しない。 */
+    .home-chara .home-navi{ height:calc(100% - var(--ftrH, 51px)); max-height:calc(100% - var(--ftrH, 51px)); width:auto; max-width:100%; object-fit:contain; display:block; margin-bottom:var(--ftrH, 51px); }
     .home-chara .home-cardimg{ height:100%; max-height:100%; width:auto; max-width:100%; object-fit:contain; border-radius:14px; display:block; }
+    /* 本家化（立ち絵の大きさ）：本家のホームは全面の背景画の上にセンターナビ立ち絵を
+       画面高さいっぱいに大きく置く（navi テクスチャ 1024×1024 のキャラ実寸は約8割で、
+       テクスチャ高さ＝画面高さ・足元＝画面下端にそろえるとキャラが画面高さの大半を占める）。
+       そのため舞台はヘッダー/フッターの背面に潜る画面全面レイヤーにし、右列のパネル類は
+       その上に浮かせる。--hdrH/--ftrH は fitStage() がバー実寸を入れる CSS 変数 */
+    #view-home .home-stage{
+      position:absolute; z-index:0; height:auto;
+      top:calc(-1 * var(--hdrH, 66px)); bottom:calc(-1 * var(--ftrH, 51px));
+      left:0; right:0; border-radius:0; box-shadow:none;
+    }
+    #view-home > *:not(.home-stage){ position:relative; z-index:1; }
+    .home-stage .bubble{ top:calc(var(--hdrH, 66px) + 10px); }
+    .home-chara{ margin-bottom:0; }
     .lane-ring{ position:absolute; inset:0; border-radius:50%; background-size:100% 100%; background-position:center; background-repeat:no-repeat; pointer-events:none; }
     #fcOverlay{ position:absolute; inset:0; z-index:8; display:none; align-items:center; justify-content:center; flex-direction:column; }
     #fcOverlay.show{ display:flex; }
@@ -1919,6 +1938,11 @@ function fitStage(){
   if (w < 10 || h < 10) return;
   app.style.width = w + "px";
   app.style.height = h + "px";
+  /* ホームの全面舞台がヘッダー/フッター背面へ潜る量を、バーの実寸で合わせる */
+  var hdrEl = document.getElementById("statusbar");
+  var ftrEl = document.getElementById("bottomnav");
+  if (hdrEl && hdrEl.offsetHeight > 0) rot.style.setProperty("--hdrH", hdrEl.offsetHeight + "px");
+  if (ftrEl && ftrEl.offsetHeight > 0) rot.style.setProperty("--ftrH", ftrEl.offsetHeight + "px");
   if (h > w){
     // 縦長：回転後の見た目が画面いっぱいになるよう、コンテンツ寸法は幅と高さを入れ替える。
     // 外枠 #app は表示領域そのもの（幅=短辺, 高さ=長辺）。
@@ -2140,6 +2164,7 @@ function homeCharaHTML(cc){
   return cardImgHTML(cc, 'class="home-cardimg" alt="' + cc.name + '"');
 }
 function renderHome(){
+  fitStage();  // ホーム舞台の全面レイヤー用に --hdrH/--ftrH を最新化する
   var cc = centerCard();
   var cm = cc && cc.member ? memberById(cc.member) : null;
   if (!cc || homeVoiceKey !== cc.key){ homeVoiceShown = null; homeVoiceKey = cc ? cc.key : null; }
@@ -2179,7 +2204,11 @@ $("homeChara").addEventListener("click", function(e){
      ゾーン座標（500x500）へ写し、ゾーンに含まれるものを優先する */
   var hv = homeVoiceFor(cc);
   if (hv && hv.touch.length){
-    var rect = $("homeChara").getBoundingClientRect();
+    /* ゾーン座標（500x500）は navi 画像基準なので、実際に表示されている
+       img の矩形で写す（img が無い場合は従来どおりコンテナ） */
+    var hcEl = $("homeChara");
+    var naviImg = hcEl.querySelector("img");
+    var rect = (naviImg || hcEl).getBoundingClientRect();
     var x = rect.width > 0 ? (e.clientX - rect.left) / rect.width * 500 : 250;
     var y = rect.height > 0 ? (e.clientY - rect.top) / rect.height * 500 : 250;
     var zoned = hv.touch.filter(function(v){ return v.z && x >= v.z[0] && y >= v.z[1] && x <= v.z[2] && y <= v.z[3]; });
