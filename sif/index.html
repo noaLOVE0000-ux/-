@@ -1129,6 +1129,11 @@
             <div class="speed-grid" id="speedBtnsSet"></div>
           </div>
           <div class="home-panel">
+            <h3>スキル演出</h3>
+            <p>ライブ中の特技発動の見せ方です。本家と同じ2択で、「演出あり」はカットインと声、「声のみ」はカットインを出さず声だけが鳴ります。変更は次の発動からすぐ反映されます。</p>
+            <div class="speed-grid" id="skillFxBtns"><button class="on" onclick="setSkillCutin(true)">演出あり（カットイン＋声）</button><button onclick="setSkillCutin(false)">声のみ（カットインなし）</button></div>
+          </div>
+          <div class="home-panel">
             <h3>アクセサリーロッテリー</h3>
             <p>アクセサリーはロッテリーで手に入ります。コストはマスター実値で、本来の通貨種別がマスターに無いためラブカストーンで代用しています。</p>
             <div class="set-row"><button class="btn" onclick="openLottery()">ロッテリーを開く</button></div>
@@ -1598,6 +1603,7 @@ var P = {
   playerName:"スクールアイドル見習い", titleId:0, titles:[], achDone:{},
   presents:[], sideUnlocked:{}, sisOwned:{}, accOwned:{}, accLotteryCount:0,
   judgeOffsetMs:0,
+  skillCutin:true,
   stats:{ lives:0, livesDiff:{}, fullCombo:0, scoutNormal:0, scoutHonor:0, lessonMat:0, loginTotal:0, loginStreak:0, lastLogin:"" }
 };
 /* 初期所持：μ's 9人のSRカード（プール内でメンバー名＋SRのうち最小unitId）各1枚 */
@@ -1740,6 +1746,7 @@ function sanitizeRestoredP(){
   var diffOk = false;
   DIFFS.forEach(function(d){ if (d.id === P.diff) diffOk = true; });
   if (!diffOk) P.diff = "NORMAL";
+  if (typeof P.skillCutin !== "boolean") P.skillCutin = true;   /* スキル演出：旧セーブは本家既定の「演出あり」 */
   if (!Array.isArray(P.presents)) P.presents = [];
   if (!Array.isArray(P.titles)) P.titles = [];
   if (!Array.isArray(P.newCards)) P.newCards = [];
@@ -3219,6 +3226,20 @@ function renderSettings(){
     btns += '<button class="' + (i === curLv ? "on" : "") + '" onclick="setSpeedLevel(' + i + ')">Lv' + i + "（" + NOTES_SPEED[i - 1] + "秒）</button>";
   }
   $("speedBtnsSet").innerHTML = btns;
+  var fx = $("skillFxBtns");
+  if (fx){
+    var fxOn = P.skillCutin !== false;
+    fx.innerHTML = '<button class="' + (fxOn ? "on" : "") + '" onclick="setSkillCutin(true)">演出あり（カットイン＋声）</button>'
+      + '<button class="' + (!fxOn ? "on" : "") + '" onclick="setSkillCutin(false)">声のみ（カットインなし）</button>';
+  }
+}
+/* スキル演出（本家の設定項目）：true=カットイン＋声／false=声のみ。既定は本家どおり演出あり。
+   変更は次の発動から即反映され、セーブデータに保持される */
+function setSkillCutin(on){
+  P.skillCutin = !!on;
+  if (!P.skillCutin && typeof resetCutinDisplay === "function") resetCutinDisplay();
+  renderSettings();
+  saveState();
 }
 function setJudgeOffset(d){ P.judgeOffsetMs = Math.max(-100, Math.min(100, P.judgeOffsetMs + d)); renderSettings(); }
 function setJudgeOffsetVal(v){ P.judgeOffsetMs = Math.max(-100, Math.min(100, Math.round(v / 10) * 10)); renderSettings(); }
@@ -4044,7 +4065,7 @@ function cutinImgFb(el){
    DOM は最初から1つだけ置いてあり（#skillCutin）、発動時は画像・名前・特技名の
    差し替えのみ。innerHTML 再構築・強制リフロー・その場読み込みはしない。
    立ち絵はライブ開始時に先読み＋decode まで済ませる。アニメーションは
-   transform / opacity のみ（WAAPI）。表示中の再発動は作り直さず差し替える */
+   transform / opacity のみ（WAAPI）。表示の直列化は cutinState（下記）が担う */
 var cutinImgReady = {};   /* card.key -> 読み込み・復号まで済んだ立ち絵URL */
 var _cutinRefs = null;
 function cutinRefs(){
@@ -4105,9 +4126,28 @@ function cutinCancelAnims(){
   cutinAnims.forEach(function(a){ try { a.cancel(); } catch(e){} });
   cutinAnims = [];
 }
+/* ---------- カットイン表示の直列化（本家式：表示は常に1つだけ） ----------
+   表示中フラグ／表示開始時刻／保留中の最新カード（1件だけ）を持つ。
+   表示中の再発動では表示を作り直さない：
+   ・同じ部員の再発動 → 何もしない（アニメーション再開・src差し替えなし）
+   ・別の部員の発動 → 保留に最新1件だけ控え、現在の表示が最低表示時間
+     （900ms）に達したら切り替える。表示終了（1600ms）の時点で保留が
+     あれば、消さずにそのまま保留の表示へ移る。
+   つまりカットインの DOM 作業（src差し替え＋アニメーション開始）は
+   最速でも900msに1回までで、発動が何件重なっても表示は1つだけが順番に出る。
+   スキルボイスは表示と切り離し、skillRoll 側で発動ごとに鳴らす */
+var CUTIN_MIN_MS = 900;
+var CUTIN_SHOW_MS = 1600;
+var cutinState = { showing:false, key:null, startedAt:0, pending:null, switchTimer:0, g:null };
+function skillCutinOn(){ return typeof P === "undefined" || P.skillCutin !== false; }
 function showSkillCutin(card){
   var c = cutinRefs();
   if (!c || !card) return;
+  cutinState.showing = true;
+  cutinState.key = card.key;
+  cutinState.startedAt = performance.now();
+  cutinState.g = G;
+  if (cutinState.switchTimer){ clearTimeout(cutinState.switchTimer); cutinState.switchTimer = 0; }
   var url = cutinImgReady[card.key] || cutinImgUrl(card);
   /* 立ち絵が無い部員は画像を出さず、名前と特技名だけにする（四角い画像は出さない） */
   if (url){
@@ -4119,7 +4159,6 @@ function showSkillCutin(card){
   c.name.textContent = card.name;
   c.skill.textContent = "「" + card.skill + "」";
   c.root.setAttribute("data-rar", card.rarity || "");
-  playSkillVoice(card);
   cutinCancelAnims();
   c.root.style.visibility = "visible";
   /* レアリティ別の開始アニメーション（本家 cut_in_r_start / sr / ssr / ur 相当：
@@ -4145,7 +4184,46 @@ function showSkillCutin(card){
       { duration: dur, delay: 40, easing: "ease-out", fill: "both" }));
   }
   if (cutinTimer) clearTimeout(cutinTimer);
-  cutinTimer = setTimeout(hideSkillCutin, 1600);
+  cutinTimer = setTimeout(cutinDisplayEnd, CUTIN_SHOW_MS);
+}
+/* 表示終了（1600ms）：保留があれば消さずにそのまま保留の表示へ移る */
+function cutinDisplayEnd(){
+  cutinTimer = null;
+  var st = cutinState;
+  if (st.pending && st.g === G){
+    var c = st.pending; st.pending = null;
+    showSkillCutin(c);
+    return;
+  }
+  st.showing = false; st.key = null; st.pending = null;
+  hideSkillCutin();
+}
+/* 保留の表示への切り替えを、最低表示時間（900ms）に達した時点で予約する */
+function scheduleCutinSwitch(){
+  var st = cutinState;
+  if (st.switchTimer) return;
+  var wait = CUTIN_MIN_MS - (performance.now() - st.startedAt);
+  if (wait < 0) wait = 0;
+  st.switchTimer = setTimeout(function(){
+    st.switchTimer = 0;
+    if (!st.showing || !st.pending || st.g !== G) return;
+    var c = st.pending; st.pending = null;
+    showSkillCutin(c);
+  }, wait);
+}
+/* 設定で「声のみ」に切り替えた時など：表示中・保留中・予約中のカットインをその場で畳む */
+function resetCutinDisplay(){
+  var st = cutinState;
+  st.showing = false; st.key = null; st.pending = null;
+  if (st.switchTimer){ clearTimeout(st.switchTimer); st.switchTimer = 0; }
+  if (cutinTimer){ clearTimeout(cutinTimer); cutinTimer = null; }
+  if (typeof _cutinQueue !== "undefined"){
+    _cutinQueue.card = null;
+    if (_cutinQueue.raf){ cancelAnimationFrame(_cutinQueue.raf); _cutinQueue.raf = 0; }
+  }
+  cutinCancelAnims();
+  var c = cutinRefs();
+  if (c) c.root.style.visibility = "hidden";
 }
 function hideSkillCutin(){
   var c = cutinRefs();
@@ -4197,18 +4275,31 @@ function applySkillEffect(et, row, slot){
   else if (et === 2600){ G.fx.attrMul.push({ slot: slot, mul: ev, until: t + dur }); }
   else if (et === 2800){ G.fx.tapBonus.push({ val: ev * ((typeof charmMul === "function") ? charmMul(slot) : 1), until: t + dur }); }
 }
-/* カットイン表示（と特技ボイス）はタップ判定の同期処理から外し、次のフレームで
-   まとめて出す。同一フレームに複数発動した場合は最後の1件だけ表示する。
-   スキルの効果・ログ・スコアは skillRoll 内で従来どおり即時に適用される */
+/* カットイン表示の入口（直列化は cutinState 側で管理する）：
+   ・表示していない時 → タップ判定の同期処理から外し、次のフレームですぐ出す
+   ・表示中で同じ部員の再発動 → 表示は作り直さない（何もしない）
+   ・表示中で別の部員の発動 → 保留に最新1件だけ控え、最低表示時間（900ms）
+     に達したら切り替える（scheduleCutinSwitch）
+   設定が「声のみ」の時はカットインを一切出さない。
+   スキルの効果・ログ・スコアは skillRoll 内で従来どおり即時に適用され、
+   スキルボイスも表示とは切り離して skillRoll 側で発動ごとに鳴らす */
 var _cutinQueue = { card: null, raf: 0, g: null };
 function queueSkillCutin(card){
   if (!card) return;
+  if (!skillCutinOn()) return;
+  var st = cutinState;
+  if (st.showing && st.g === G){
+    if (st.key === card.key) return;
+    st.pending = card;
+    scheduleCutinSwitch();
+    return;
+  }
   _cutinQueue.card = card; _cutinQueue.g = G;
   if (_cutinQueue.raf) return;
   _cutinQueue.raf = requestAnimationFrame(function(){
     _cutinQueue.raf = 0;
     var c = _cutinQueue.card; _cutinQueue.card = null;
-    if (c && _cutinQueue.g === G) showSkillCutin(c);
+    if (c && _cutinQueue.g === G && (!cutinState.showing || cutinState.g !== G)) showSkillCutin(c);
   });
 }
 function skillRoll(m){
@@ -4223,6 +4314,7 @@ function skillRoll(m){
   applySkillEffect(m.et, row, m.slot);
   if (m.et !== 2100) G.lastSkill = { et: m.et, row: row, slot: m.slot };
   G.skillLog.push({ slot: m.slot, name: m.card.name, skill: m.card.skill, et: m.et, ev: row[0], lv: lvIdx + 1 });
+  playSkillVoice(m.card);   /* 声は表示と切り離し、発動ごとに鳴らす（表示が保留・省略されても鳴る） */
   queueSkillCutin(m.card);
   updateHUD();
 }
