@@ -225,11 +225,11 @@
       }
       .home-panel h3{ font-size:14px; color:var(--pink-d); margin-bottom:8px; }
       .home-panel p{ font-size:13px; color:var(--ink-soft); font-weight:700; line-height:1.7; }
-      .rec-song{ display:flex; align-items:center; gap:10px; width:100%; text-align:left;
-        background:none; border:none; padding:6px 2px; color:var(--ink); font-weight:800; font-size:14px; min-height:44px; }
-      .rec-song .mini-jacket{ width:42px; height:42px; border-radius:10px; flex:0 0 auto; display:flex; align-items:center; justify-content:center; color:#fff; font-size:20px; }
-      .mini-jacket{ position:relative; overflow:hidden; }
-      .mini-jacket .jacket-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+      .rec-song{ display:flex; align-items:center; gap:10px; width:100%; text-align:left; box-sizing:border-box;
+        background:none; border:none; padding:6px 4px; color:var(--ink); font-weight:800; font-size:14px; min-height:76px; flex:0 0 auto; }
+      .rec-song .mini-jacket{ width:64px; height:64px; min-width:64px; min-height:64px; aspect-ratio:1/1; border-radius:12px; flex:0 0 64px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:20px; }
+      .mini-jacket{ position:relative; overflow:hidden; aspect-ratio:1/1; flex-shrink:0; }
+      .mini-jacket .jacket-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 50%; display:block; }
       .jacket-img{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
 
       /* ===== 曲選択 ===== */
@@ -842,24 +842,26 @@
       @media (max-height:520px){
         /* 舞台は左列の2行にまたがらせ、立ち絵が舞台の高さいっぱいに大きく
            中央へ収まるようにする（下部に小さく沈ませない）。おすすめは右列の
-           2行にまたがらせ、全8曲がスクロールなしで届く高さを確保する */
+           2行にまたがらせ、曲リストはパネル内で縦スクロールさせる */
         #view-home{
           grid-template-columns:1.5fr 1fr;
           grid-template-rows:auto minmax(0,1fr) minmax(0,1fr);
           grid-template-areas:"stage actions" "stage rec" "how rec";
           gap:8px; padding:8px;
         }
-        #view-home .rec-song{ min-height:25px; }
+        #view-home .rec-song{ min-height:62px; }
         #view-home .home-actions .btn{ min-width:0; min-height:34px; font-size:14px; padding:6px 10px; }
         #view-home .home-menu .btn{ min-height:27px; font-size:11px; padding:4px 6px; }
         #view-home .home-actions, #view-home .home-menu{ gap:6px; }
         #view-home .home-panel{ padding:8px 10px; }
         #view-home .home-panel h3{ font-size:12px; margin-bottom:4px; }
         #view-home .home-panel p{ font-size:11px; line-height:1.55; }
-        /* 背の低い画面ではおすすめ全8曲を2カラムの小型行で枠内に収める（スクロールなしで全曲押せる） */
-        #view-home #recList{ display:grid; grid-template-columns:1fr 1fr; gap:3px 8px; align-content:start; overflow-x:hidden; }
-        #view-home .rec-song{ min-height:27px; padding:2px 3px; font-size:11px; gap:5px; min-width:0; }
-        #view-home .rec-song .mini-jacket{ width:22px; height:22px; font-size:12px; border-radius:6px; }
+        /* 背の低い画面でもジャケットは正方形のまま読める大きさ（52px）を保つ。
+           パネル内に全曲を押し込めず、1カラムで #recList 内を縦スクロールさせる
+           （通常表示と同じ、リストだけがスクロールする本来の形） */
+        #view-home #recList{ display:flex; flex-direction:column; gap:4px; overflow-x:hidden; overflow-y:auto; }
+        #view-home .rec-song{ min-height:62px; padding:5px 6px; font-size:12px; gap:8px; min-width:0; flex:0 0 auto; }
+        #view-home .rec-song .mini-jacket{ width:52px; height:52px; min-width:52px; min-height:52px; flex:0 0 52px; font-size:16px; border-radius:10px; }
         #view-home .rec-song > span:nth-child(2){ display:block; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         #view-home .rec-song > span:nth-child(3){ display:none; }
         /* 立ち絵は舞台中央に置く。吹き出しは左上に寄せ、立ち絵の頭部と
@@ -869,24 +871,30 @@
         #view-home .bubble{ font-size:12px; padding:7px 10px; left:10px; right:auto; max-width:250px; }
       }
       /* 回転表示も同じく、舞台とおすすめを2行にまたがらせて、
-         立ち絵を大きく中央に、全8曲をスクロールなしで届く高さにする */
+         立ち絵を大きく中央に置き、曲リストはパネル内で縦スクロールさせる */
       #app.rot #view-home{
         grid-template-columns:1.5fr 1fr;
         grid-template-rows:auto minmax(0,1fr) minmax(0,1fr);
         grid-template-areas:"stage actions" "stage rec" "how rec";
         gap:8px; padding:8px;
       }
-      #app.rot #view-home .rec-song{ min-height:25px; }
+      #app.rot #view-home .rec-song{ min-height:62px; }
       #app.rot #view-home .home-actions .btn{ min-width:0; min-height:34px; font-size:14px; padding:6px 10px; }
       #app.rot #view-home .home-menu .btn{ min-height:27px; font-size:11px; padding:4px 6px; }
       #app.rot #view-home .home-actions, #app.rot #view-home .home-menu{ gap:6px; }
       #app.rot #view-home .home-panel{ padding:8px 10px; }
       #app.rot #view-home .home-panel h3{ font-size:12px; margin-bottom:4px; }
       #app.rot #view-home .home-panel p{ font-size:11px; line-height:1.55; }
-      #app.rot #view-home #recList{ display:grid; grid-template-columns:1fr 1fr; gap:3px 8px; align-content:start; overflow-x:hidden; }
-      #app.rot #view-home .rec-song{ min-height:27px; padding:2px 3px; font-size:11px; gap:5px; min-width:0; }
-      #app.rot #view-home .rec-song .mini-jacket{ width:22px; height:22px; font-size:12px; border-radius:6px; }
-      #app.rot #view-home .rec-song > span:nth-child(2){ display:block; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+      /* 回転表示でもジャケットは正方形のまま読める大きさ（52px）を保つ。
+         パネル内に全曲を押し込めず、1カラムで #recList 内を縦スクロールさせる
+         （通常表示と同じ、リストだけがスクロールする本来の形） */
+      #app.rot #view-home #recList{ display:flex; flex-direction:column; gap:4px; overflow-x:hidden; overflow-y:auto; }
+      #app.rot #view-home .rec-song{ min-height:60px; padding:4px 6px; font-size:12px; gap:8px; min-width:0; flex:0 0 auto; align-items:flex-start; }
+      #app.rot #view-home .rec-song .mini-jacket{ width:52px; height:52px; min-width:52px; min-height:52px; flex:0 0 52px; font-size:16px; border-radius:10px; }
+      /* 回転表示ではBPM（3番目のspan）を出さず、その分の幅を曲名に回す。
+         曲名は省略記号で切らず最大2行まで折り返す。行は上揃えにし、折り返した
+         2行ともリストの見える範囲（スクロールしなくても読める位置）に収める */
+      #app.rot #view-home .rec-song > span:nth-child(2){ display:block; flex:1 1 auto; min-width:0; white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; line-height:1.3; padding-top:2px; }
       #app.rot #view-home .rec-song > span:nth-child(3){ display:none; }
       #app.rot #view-home .home-stage{ justify-content:center; }
       #app.rot #view-home .home-chara{ justify-content:center; }
