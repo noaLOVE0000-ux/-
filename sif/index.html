@@ -510,8 +510,8 @@
       #feverWrap .flabel{ color:#ffd94d; font-size:10px; font-weight:800; letter-spacing:.12em; text-align:right; text-shadow:0 1px 4px rgba(0,0,0,.6); }
       #feverTrack{ height:9px; border-radius:6px; background:rgba(0,0,0,.4); border:2px solid rgba(255,217,77,.8); overflow:hidden; margin-top:3px; }
       #feverFill{ height:100%; width:0%; background:linear-gradient(90deg,#ffd94d,#ff5e8a); }
-      /* 一時停止ボタン：右端レーンのタップと重ならないよう、画面左上の隅へ小さく配置。
-         通常タップでは反応せず、長押し（0.6秒）でのみポーズを開く（誤タップ防止）。 */
+      /* 一時停止ボタン：レーンのタップと重ならないよう、画面左上の隅へ小さく配置。
+         本家どおり通常タップでポーズを開く（長押し仕様は2026-12-13に廃止）。 */
       #pauseBtn{
         pointer-events:auto; position:absolute; top:6px; left:6px; z-index:6;
         width:36px; height:36px; min-height:36px; border-radius:50%; border:2px solid rgba(255,255,255,.75);
@@ -558,17 +558,19 @@
          ノーツ（#cv の z-index:1）→ 効果テキスト（z-index:2）→
          レーンアイコン（z-index:3）→ コンボ/HUD で、カットイン絵はノーツと
          ボタンの裏側だけに出る。pointer-events:none のため入力も覆わない。
-         DOM は1つだけ使い回し、発動時は画像の差し替えのみ。アニメーションは
-         JS の WAAPI：立ち絵は左からスライドイン（ステージ幅の約25％・約200ms・
-         ease-out、不透明度 0→0.9）し、終了時は右へスライドしながら約300msで
-         フェードアウトする。効果テキストはスライドさせずフェードのみ */
+         表示枠（.sc-art）はプールして使い回し、スキルが重なったら上限なく
+         重ねて出す（同じ部員の連続発動でも畳まない）。
+         重なった時は --scx で少しずつずらして扇状に重ねる。アニメーションは
+         JS の WAAPI：立ち絵は席位置の側からスライドイン（ステージ幅の約25％・
+         約200ms・ease-out、不透明度 0→0.9）し、終了時は右へスライドしながら
+         約300msでフェードアウトする。効果テキストはスライドさせずフェードのみ */
       #skillCutin{
         position:absolute; inset:0; z-index:0; pointer-events:none;
         visibility:hidden; overflow:hidden;
       }
       #skillCutin .sc-art{
         position:absolute; left:50%; bottom:0; height:110%;
-        transform:translateX(-50%); opacity:0;
+        transform:translateX(calc(-50% + var(--scx, 0px))); opacity:0;
         display:flex; align-items:flex-end; justify-content:center;
       }
       #skillCutin .sc-art img{
@@ -771,11 +773,10 @@
         /* display:grid は .active の時だけ。無条件に書くと .view{display:none} より
            特異度が高く、非表示のはずの曲選択が常時描画されて他ビューの下に潜り、
            検索欄が #main に切られる事故になる（実測で確認済み）。 */
+        /* 旧グリッド規則はカバーフローの flex レイアウトに干渉するため無効化：
+           #view-select.active は flex を明示する（grid-area 指定も flex では無効） */
         #view-select.active{
-          display:grid; column-gap:10px; padding:8px 10px;
-          grid-template-columns:1fr 1fr;
-          grid-template-rows:auto auto auto minmax(48px,1fr) auto;
-          grid-template-areas:"title search" "group attr" "diff speed" "list list" "bar bar";
+          display:flex; flex-direction:column; column-gap:10px; padding:8px 10px;
         }
         #view-select .sec-title{ grid-area:title; align-self:center; justify-self:start; margin-bottom:0; }
         #view-select .search-row{ grid-area:search; margin-bottom:0; align-self:center; min-width:0; }
@@ -822,11 +823,9 @@
       /* ここも display:grid は .active の時だけ（同上の常時描画事故の防止）。
          エリア指定は :has() に頼らず、行に付けた専用クラスで結ぶ
          （:has() 非対応の WebView で検索行が暗黙行へ落ちて切れるのを防ぐ）。 */
+      /* 旧グリッド規則はカバーフローの flex レイアウトに干渉するため無効化（同上） */
       #app.rot #view-select.active{
-        display:grid; column-gap:10px; padding:8px 10px;
-        grid-template-columns:1fr 1fr;
-        grid-template-rows:auto auto auto minmax(48px,1fr) auto;
-        grid-template-areas:"title search" "group attr" "diff speed" "list list" "bar bar";
+        display:flex; flex-direction:column; column-gap:10px; padding:8px 10px;
       }
       #app.rot #view-select .sec-title{ grid-area:title; align-self:center; justify-self:start; margin-bottom:0; }
       #app.rot #view-select .search-row{ grid-area:search; margin-bottom:0; align-self:center; min-width:0; }
@@ -1002,8 +1001,13 @@
        切替ボタン行 → 難易度帯 → カバーフロー（ステージ背景）→ 情報バー。 */
     #view-select{ padding:8px 10px; gap:6px; }
     #view-select.active, #app.rot #view-select.active{ display:flex; flex-direction:column; }
-    .cf-top{ flex:0 0 auto; display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:wrap; }
-    .cf-switches{ display:flex; gap:6px; align-items:stretch; flex-wrap:wrap; min-width:0; }
+    /* .cf-top は絶対に2行に折り返さない：折り返すと行が高くなりステージが潰れる。
+       検索欄と右側は縮んで1行に収まるようにする */
+    .cf-top{ flex:0 0 auto; display:flex; align-items:flex-start; justify-content:space-between; gap:8px; flex-wrap:nowrap; min-width:0; }
+    .cf-switches{ display:flex; gap:6px; align-items:stretch; flex-wrap:nowrap; min-width:0; flex:1 1 auto; }
+    .cf-switches .cf-switch{ flex:0 1 auto; min-width:0; }
+    .cf-search{ flex:0 1 170px; min-width:96px; }
+    .cf-search input{ flex:1 1 auto; width:auto; }
     /* 本家の切替ボタン：丸みのあるグラデーションのボタンに現在の選択を大きく、
        切替先を小さく添え、両端に循環矢印を置く */
     .cf-switch{
@@ -1024,7 +1028,10 @@
     }
     .cf-search-lab{ font-size:11px; font-weight:800; color:var(--pink-d); white-space:nowrap; }
     .cf-search input{ border:none; outline:none; font:inherit; font-size:13px; font-weight:700; color:var(--ink); background:none; width:118px; min-width:0; min-height:30px; }
-    .cf-topright{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    .cf-topright{ display:flex; align-items:center; gap:10px; flex-wrap:nowrap; flex:0 1 auto; min-width:0; }
+    /* 狭い幅ではノーツ速度のラベル文字を省いてボタンだけにし、行の高さを増やさない */
+    @media (max-width:860px){ .cf-speed-lab{ display:none; } }
+    #app.rot .cf-speed-lab{ display:none; }
     .cf-count{ font-size:12px; font-weight:800; color:var(--ink-soft); white-space:nowrap; }
     .cf-speed{ display:flex; align-items:center; gap:6px; font-size:12px; font-weight:800; color:var(--ink-soft); white-space:nowrap; }
     .cf-speed #speedBtns{ display:inline-flex; align-items:center; gap:6px; }
@@ -1087,6 +1094,15 @@
       position:absolute; left:50%; bottom:6px; transform:translateX(-50%); z-index:2;
       background:rgba(30,28,50,.82); color:#fff; font-size:10px; font-weight:800; border-radius:999px; padding:2px 9px; white-space:nowrap;
     }
+    /* NEWバッジ（本家風：ジャケット左上にハート＋NEW）。追加曲で未プレイの曲だけに付く */
+    .cf-slide .cf-jacket .cf-newbadge{
+      position:absolute; left:5px; top:5px; z-index:3; transform:rotate(-8deg);
+      background:linear-gradient(180deg,#ff7eb0,#ff4d94); color:#fff;
+      font-size:11px; font-weight:800; letter-spacing:.04em; line-height:1;
+      border:1.5px solid #fff; border-radius:999px; padding:3px 8px 3px 6px;
+      box-shadow:0 3px 8px rgba(120,10,60,.45); white-space:nowrap; pointer-events:none;
+    }
+    .cf-slide .cf-jacket .cf-newbadge .cf-heart{ color:#fff; margin-right:2px; }
     .cf-arrow{
       position:absolute; top:50%; transform:translateY(-50%); z-index:30;
       width:44px; height:64px; min-height:64px; border:none; background:none; padding:0;
@@ -1161,7 +1177,13 @@
       #view-select #startBtn{ min-height:34px; padding:5px 13px; font-size:13px; }
       .cf-infobtn{ min-height:32px; padding:4px 10px; font-size:11px; }
       .cf-arrow{ font-size:42px; height:52px; min-height:52px; }
+      /* 短い画面では情報バーを薄くする：詳細行（sbSongInfo）を省き、
+         曲名＋クレジットの2行だけにしてバーを約50pxに抑える */
+      #view-select #sbSongInfo{ display:none; }
+      #cfCredits{ display:block; }
     }
+    #app.rot #view-select #sbSongInfo{ display:none; }
+    #app.rot #cfCredits{ display:block; }
     #app.rot .cf-switch{ min-height:34px; padding:2px 22px 2px 11px; }
     #app.rot .cf-switch .sw-main{ font-size:13px; } #app.rot .cf-switch .sw-sub{ font-size:9px; }
     #app.rot .cf-search{ min-height:34px; } #app.rot .cf-search input{ width:88px; }
@@ -1369,7 +1391,7 @@
             <button id="autoLiveBtn" aria-label="オートプレイのオン・オフ" title="オートプレイのオン・オフ">AUTO OFF</button>
             <div id="comboBox"><div id="comboNum">0</div><div class="clabel">COMBO</div></div>
             <div id="feverBanner">FEVER TIME!</div>
-            <div id="skillCutin" aria-hidden="true"><span class="sc-art"><img id="cutinImg" alt=""></span></div>
+            <div id="skillCutin" aria-hidden="true"><span class="sc-art"><img class="sc-img" alt=""></span><span class="sc-art"><img class="sc-img" alt=""></span><span class="sc-art"><img class="sc-img" alt=""></span></div>
             <div id="skillFxText" aria-hidden="true"><span class="fx-icon">♪</span><span id="skillFxLabel"></span></div>
             <div id="countOverlay"><img id="countJacket" alt=""><div id="countNum">3</div><div id="countSong" style="font-weight:800"></div></div>
             <div id="fcOverlay"><img id="fcImg" alt="ALL PERFECT"><div class="fc-text" id="fcText" style="display:none">FULL COMBO</div></div>
@@ -2873,9 +2895,22 @@ function renderSelect(){
     b.className = "cf-slide";
     b.setAttribute("aria-label", s.title);
     var badge = !hasAnyChart(s) ? '<span class="cf-nochart">譜面なし</span>' : "";
+    /* NEWバッジ：追加曲（tid 900番台）で、どの難易度にもベスト記録が
+       無い（まだ一度もプレイしていない）曲のジャケット左上にだけ付ける。
+       表示だけの変更で、セーブ形式は変えない */
+    var newBadge = "";
+    if (s.tid >= 900){
+      var hasBest = false;
+      if (P.best){
+        for (var di = 0; di < DIFFS.length; di++){
+          if (P.best[s.id + "/" + DIFFS[di].id]){ hasBest = true; break; }
+        }
+      }
+      if (!hasBest) newBadge = '<span class="cf-newbadge"><span class="cf-heart">♥</span>NEW</span>';
+    }
     b.innerHTML = '<span class="cf-jacket" style="background:linear-gradient(135deg,' + s.jacket.from + ',' + s.jacket.to + ')">'
       + '<span class="jicon">' + s.icon + '</span><span class="jattr">' + s.attr + '</span>'
-      + '<img class="jacket-img" alt="" onerror="this.remove()"></span>' + badge;
+      + '<img class="jacket-img" alt="" onerror="this.remove()">' + newBadge + '</span>' + badge;
     b._gi = gi; b._pos = pos;
     b.addEventListener("click", function(){
       if (cfSuppressClick) return;
@@ -2909,20 +2944,36 @@ function layoutCf(){
     }
     if (ch < 30) ch = 120;
   }
-  var S = Math.max(88, Math.min(ch * 0.97, cw * 0.52, 430));
+  /* 本家実測：中央ジャケットはステージ高さの約8割。下限は設けず、
+     ステージが狭い時はステージに合わせて小さくする（切れるより小さい方が正しい）。
+     上限はステージ高さの0.82倍で、ステージより大きくは絶対にしない。 */
+  var S = Math.min(ch * 0.82, cw * 0.52, 430);
+  if (!(S > 0)) S = 0;
   cfSlideSize = S;
   var track = $("cfTrack"); if (!track) return;
+  /* 本家実測の段階寸法：中央比 1 / 0.79 / 0.62 / 0.50。
+     中心間隔は中央幅の約0.92倍ずつ（外側は少し詰める）。
+     全スライドの下端はステージの床（下端から数px）に揃える。 */
+  var cfScales = [1, 0.79, 0.62, 0.50];
+  var cfSteps = [0.92, 0.85, 0.78];
+  var floorGap = Math.max(4, ch * 0.03);
   for (var k = 0; k < track.children.length; k++){
     var el = track.children[k];
     var o = k - cfPos;
     var ao = Math.abs(o);
-    var sc = o === 0 ? 1 : (ao === 1 ? 0.74 : 0.58);
+    var sc = cfScales[Math.min(ao, 3)];
     el.style.width = S + "px"; el.style.height = S + "px";
     el.style.zIndex = String(20 - Math.min(ao, 19));
     el.style.opacity = ao > 3 ? "0" : (o === 0 ? "1" : "0.96");
     el.style.visibility = ao > 3 ? "hidden" : "visible";
     el.style.pointerEvents = ao > 3 ? "none" : "auto";
-    el.style.transform = "translate(-50%,-50%) translateX(" + (o * S * 0.60 + cfDragPx) + "px) scale(" + sc + ")";
+    var xUnits = 0;
+    for (var st = 0; st < ao; st++) xUnits += cfSteps[Math.min(st, cfSteps.length - 1)];
+    var tx = (o < 0 ? -1 : 1) * xUnits * S + cfDragPx;
+    /* 下端揃え：縮小後の下端が床ライン（ch - floorGap）に一致する縦位置。
+       要素中心は top:50% 基準なので、ty = (ch - floorGap - S*sc/2) - ch/2 */
+    var ty = (ch - floorGap - (S * sc) / 2) - ch / 2;
+    el.style.transform = "translate(-50%,-50%) translate(" + tx + "px," + ty + "px) scale(" + sc + ")";
     el.classList.toggle("is-center", o === 0);
     if (ao <= 3){
       var img = el.querySelector("img.jacket-img");
@@ -3056,7 +3107,7 @@ var cfSuppressClick = false;
       var dx = (typeof e.clientX === "number") ? e.clientX - sx : 0;
       if (cfDragMoved && Math.abs(dx) > 42){
         cfSuppressClick = true;
-        var steps = Math.max(1, Math.min(5, Math.round(Math.abs(dx) / (cfSlideSize * 0.6))));
+        var steps = Math.max(1, Math.min(5, Math.round(Math.abs(dx) / (cfSlideSize * 0.92))));
         cfSetIndex(cfPos + (dx < 0 ? steps : -steps));
         setTimeout(function(){ cfSuppressClick = false; }, 150);
       } else {
@@ -3076,6 +3127,21 @@ var cfSuppressClick = false;
   window.addEventListener("resize", function(){
     if (typeof curView !== "undefined" && curView === "select") layoutCf();
   });
+  /* #coverflow 自体の大きさが変わったら即座に測り直す（ResizeObserver）。
+     resize／fitStage 経由では取りこぼす変化（バーの表示切替・回転の確定遅れ等）でも
+     古い寸法が残ってジャケットが切れる状態が起きないようにする */
+  if (wrap && typeof ResizeObserver !== "undefined"){
+    var cfRoBusy = false;
+    var cfRo = new ResizeObserver(function(){
+      if (cfRoBusy) return;
+      cfRoBusy = true;
+      requestAnimationFrame(function(){
+        cfRoBusy = false;
+        if (typeof curView !== "undefined" && curView === "select") layoutCf();
+      });
+    });
+    cfRo.observe(wrap);
+  }
 })();
 /* ---------- 楽曲目標／自分の記録パネル ---------- */
 function goalRewardText(diff, gt, r){
@@ -5335,7 +5401,6 @@ function sumComboFever(t){
   G.fx.comboFever.forEach(function(f){ if (t < f.until) s += Math.floor(G.combo * f.val / 100); });
   return s;
 }
-var cutinTimer = null;
 /* ---------- 声チャンネル（特技ボイス＋リザルトボイスの統一再生） ----------
    iOS Safari は、ライブ終了時に新規作成した Audio 要素の play() を自動再生制限で
    弾く。そこで声は要素を作らず、タップSEと同じ WebAudio の AudioContext（AC）から
@@ -5343,6 +5408,8 @@ var cutinTimer = null;
    そのまま使い、声専用の GainNode（音量 0.9）を通す。音源はライブ開始時に
    fetch＋decodeAudioData でバッファ化しておくので、発動・リザルトの瞬間に
    読み込みや復号で止まらない。新しい声が来たら前の声を止める。
+   例外は特技ボイス：スキルが重なった時は声も重なるのが先生の指示（2026-12-13）のため、
+   特技ボイスだけは単一チャンネルを通さず発動ごとに独立再生する（playSkillVoice 参照）。
    失敗は握り潰さず console.warn（[voice]）で分かる形にする。
    AC が止まっていた場合は nav_stuck_fix の audioGestureRetry から
    voiceGestureKick() が呼ばれ、次のタップで再試行する（仕組みは一本化）。 */
@@ -5352,6 +5419,8 @@ var voiceGain = null;      /* 声専用ゲイン（音量 0.9） */
 var voiceSrc = null;       /* 再生中の BufferSource（常に1つだけ） */
 var voiceWantedUrl = null; /* 再生したいのにまだ鳴らせていない声 */
 var voiceToken = 0;        /* 差し替え世代（古い非同期完了を無効化する） */
+var skillVoiceSrcs = [];   /* 再生中の特技ボイス BufferSource（発動ごとに独立し、複数が同時に鳴る） */
+var skillVoicePending = []; /* 先読み完了待ちの特技ボイス {url, at}（発動単位で保持する） */
 function voiceErr(msg, err){ try { console.warn("[voice] " + msg, err || ""); } catch(e){} }
 function voiceEnsureGain(){
   if (!AC) return false;
@@ -5371,6 +5440,7 @@ function preloadVoice(url){
     delete VOICE_LOADING[url];
     VOICE_BUF[url] = buf;
     if (voiceWantedUrl === url && AC && AC.state === "running") playVoiceNow(url);
+    flushSkillVoicePending(url);
   }).catch(function(err){
     delete VOICE_LOADING[url];
     voiceErr("先読みに失敗しました: " + url, err);
@@ -5451,7 +5521,8 @@ function cancelVoiceFade(){
 function fadeOutVoices(ms){
   ms = ms || 600;
   voiceToken++; voiceWantedUrl = null;   /* 先読み完了での遅延再生も止める */
-  if (typeof AC !== "undefined" && AC && typeof voiceGain !== "undefined" && voiceGain && typeof voiceSrc !== "undefined" && voiceSrc){
+  if (typeof skillVoicePending !== "undefined") skillVoicePending = [];   /* 特技ボイスの遅延再生も止める */
+  if (typeof AC !== "undefined" && AC && typeof voiceGain !== "undefined" && voiceGain && typeof voiceSrc !== "undefined" && (voiceSrc || (typeof skillVoiceSrcs !== "undefined" && skillVoiceSrcs.length))){
     try{
       var t = AC.currentTime;
       voiceGain.gain.cancelScheduledValues(t);
@@ -5462,6 +5533,7 @@ function fadeOutVoices(ms){
     voiceFadeTimer = setTimeout(function(){
       voiceFadeTimer = null;
       stopVoiceSrc();
+      stopSkillVoiceSrcs();
       if (voiceGain && AC){ try{ voiceGain.gain.cancelScheduledValues(AC.currentTime); voiceGain.gain.value = 0.9; }catch(e){} }
     }, ms + 30);
   }
@@ -5487,10 +5559,12 @@ function voiceGestureKick(){
     var pr = AC.resume();
     if (pr && pr.then) pr.then(function(){
       if (voiceWantedUrl && VOICE_BUF[voiceWantedUrl]) playVoiceNow(voiceWantedUrl);
+      flushSkillVoicePending(null);
     }, function(err){ voiceErr("AudioContext の再開に失敗しました", err); });
   } else if (voiceWantedUrl){
     if (VOICE_BUF[voiceWantedUrl]) playVoiceNow(voiceWantedUrl);
     else preloadVoice(voiceWantedUrl);
+    flushSkillVoicePending(null);
   }
 }
 /* ---------- 特技発動ボイス（本家：発動した部員自身の声をカットインと同時に鳴らす）
@@ -5513,11 +5587,72 @@ function cacheSkillVoices(){
   var cc0 = centerCard();
   if (cc0 && typeof FV_START !== "undefined" && FV_START[cc0.unitId]) preloadVoice(ASSET_BASE + "voice/start/" + FV_START[cc0.unitId]);
 }
-function playSkillVoice(card){
-  /* 新しい特技が発動したら前の声は止めてから新しい声を鳴らす（カットインの差し替えと同じ動き） */
-  playVoiceUrl(skillVoiceUrl(card));
+/* ---------- 特技ボイスの多重再生（先生指示 2026-12-13「スキル被った時、立ち絵も声も重なるように」） ----------
+   特技ボイスは単一チャンネル（playVoiceNow）を通さない。発動ごとに独立した
+   BufferSource を作って同じ声ゲインへつなぐので、前の声を止めずに重なって鳴る。
+   同じ部員の連続発動も発動単位で別々に鳴る。停止は stopSkillVoiceSrcs() が
+   全ソースをまとめて止める（ライブ終了・遷移フェード完了時に呼ばれる）。
+   ゲインは単一チャンネルと共用なので、遷移フェード（fadeOutVoices）の余韻も
+   特技ボイスにそのまま効く。単発発動の鳴り方（音量・タイミング）は従来どおり */
+function playSkillVoiceNow(url){
+  var buf = VOICE_BUF[url];
+  if (!buf || !AC || AC.state !== "running") return false;
+  cancelVoiceFade();   /* 遷移フェード中でも新しい声は通常音量で鳴らす（単一チャンネルと同じ） */
+  if (!voiceEnsureGain()){ voiceErr("ゲインを用意できず再生できません: " + url); return false; }
+  var s = AC.createBufferSource();
+  s.buffer = buf;
+  s.connect(voiceGain);
+  skillVoiceSrcs.push(s);
+  s.onended = function(){
+    var i = skillVoiceSrcs.indexOf(s);
+    if (i >= 0) skillVoiceSrcs.splice(i, 1);
+  };
+  try { s.start(); return true; }
+  catch(e){
+    voiceErr("再生開始に失敗しました: " + url, e);
+    var i2 = skillVoiceSrcs.indexOf(s);
+    if (i2 >= 0) skillVoiceSrcs.splice(i2, 1);
+    return false;
+  }
 }
-function stopSkillVoice(){ stopVoiceChan(); }
+/* 先読み完了・AC 再開のタイミングで、待ち行列にある特技ボイスを鳴らす。
+   発動から 1.5 秒を過ぎた古い声は遅れて鳴らさず捨てる。ライブ中でない時も鳴らさない */
+function flushSkillVoicePending(url){
+  if (!skillVoicePending.length) return;
+  var now = Date.now();
+  var live = (typeof G !== "undefined" && G && G.playing && !G.over);
+  var keep = [];
+  skillVoicePending.forEach(function(p){
+    if (url && p.url !== url){ keep.push(p); return; }
+    if (now - p.at > 1500) return;
+    if (live && AC && AC.state === "running" && VOICE_BUF[p.url]){ playSkillVoiceNow(p.url); return; }
+    if (!VOICE_BUF[p.url] && live) keep.push(p);   /* まだ decode 中なら完了時に回す */
+  });
+  skillVoicePending = keep;
+}
+function stopSkillVoiceSrcs(){
+  skillVoicePending = [];
+  if (!skillVoiceSrcs.length) return;
+  var arr = skillVoiceSrcs; skillVoiceSrcs = [];
+  arr.forEach(function(s){ try { s.onended = null; s.stop(); } catch(e){} });
+}
+function playSkillVoice(card){
+  /* 発動ごとに独立して鳴らす（前の声は止めない＝声同士が重なる）。
+     バッファ未用意・AC 停止中は発動単位で待ち行列へ入れ、準備が整い次第鳴らす */
+  var url = skillVoiceUrl(card);
+  if (!url) return;
+  if (!AC) ensureAudio();
+  if (!AC){ voiceErr("AudioContext が無く再生できません: " + url); return; }
+  if (AC.state === "running" && VOICE_BUF[url]){ playSkillVoiceNow(url); return; }
+  if (!VOICE_BUF[url]) preloadVoice(url);
+  skillVoicePending.push({ url: url, at: Date.now() });
+  if (AC.state !== "running"){
+    var pr = AC.resume();
+    if (pr && pr.then) pr.then(function(){ flushSkillVoicePending(url); },
+      function(err){ voiceErr("AudioContext の再開に失敗しました", err); });
+  }
+}
+function stopSkillVoice(){ stopVoiceChan(); stopSkillVoiceSrcs(); }
 
 /* ---------- リザルトのセンター表示と台詞ボイス（本家 LiveResult の showCenterUnit +
    FunctionVoice FUNC_ID_LIVE。対応表 RESULT_PACK に無い要素は本家でも無いので出さない） ---------- */
@@ -5629,13 +5764,14 @@ function cutinImgFb(el){
   if (!el._cf4){ el._cf4 = 1; el.src = el.getAttribute("data-ph") || PH_FACE; }
 }
 /* ---------- 特技発動カットイン（本家方式） ----------
-   DOM は最初から1つだけ置いてあり（#skillCutin）、発動時は画像の
-   差し替えのみ。innerHTML 再構築・強制リフロー・その場読み込みはしない。
-   立ち絵はライブ開始時に先読み＋decode まで済ませる。アニメーションは
-   WAAPI：立ち絵は左からスライドイン／右へスライドアウトし、効果テキストは
-   フェードのみ。枠・帯・ライン・タグ・
+   表示枠（.sc-art）はプールして使い回し（#skillCutin、初期3枠＋重なった
+   分だけ追加）、発動時は空き枠の画像差し替えのみ。innerHTML 再構築・
+   強制リフロー・その場読み込みはしない。立ち絵はライブ開始時に先読み＋
+   decode まで済ませる。
+   アニメーションは WAAPI：立ち絵は席位置の側からスライドイン／右へ
+   スライドアウトし、効果テキストはフェードのみ。枠・帯・ライン・タグ・
    名前・特技名は出さず、中央に効果テキスト（#skillFxText）だけを添える。
-   表示の直列化は cutinState（下記）が担う */
+   同時表示（上限なし）の管理は下記のスロットプールが担う */
 var cutinImgReady = {};   /* card.key -> 読み込み・復号まで済んだ立ち絵URL */
 var _cutinRefs = null;
 function cutinRefs(){
@@ -5644,8 +5780,6 @@ function cutinRefs(){
   if (!root) return null;
   _cutinRefs = {
     root: root,
-    art: root.querySelector(".sc-art"),
-    img: $("cutinImg"),
     fx: $("skillFxText"),
     fxLabel: $("skillFxLabel")
   };
@@ -5696,148 +5830,213 @@ function preloadCutinAssets(){
     }, idx * 90);
   });
 }
-var cutinAnims = [];
-function cutinCancelAnims(){
-  cutinAnims.forEach(function(a){ try { a.cancel(); } catch(e){} });
-  cutinAnims = [];
+function cutinSlotCancelAnims(slot){
+  slot.anims.forEach(function(a){ try { a.cancel(); } catch(e){} });
+  slot.anims = [];
 }
-/* ---------- カットイン表示の直列化（本家式：表示は常に1つだけ） ----------
-   表示中フラグ／表示開始時刻／保留中の最新カード（1件だけ）を持つ。
-   表示中の再発動では表示を作り直さない：
-   ・同じ部員の再発動 → 何もしない（アニメーション再開・src差し替えなし）
-   ・別の部員の発動 → 保留に最新1件だけ控え、現在の表示が最低表示時間
-     （900ms）に達したら切り替える。表示終了（1600ms）の時点で保留が
-     あれば、消さずにそのまま保留の表示へ移る。
-   つまりカットインの DOM 作業（src差し替え＋アニメーション開始）は
-   最速でも900msに1回までで、発動が何件重なっても表示は1つだけが順番に出る。
-   スキルボイスは表示と切り離し、skillRoll 側で発動ごとに鳴らす */
-var CUTIN_MIN_MS = 900;
+/* ---------- カットインの同時表示（本家式：スキルが重なったら立ち絵も重なる） ----------
+   同時表示に上限は設けない。#skillCutin 内の .sc-art をプールして使い回し、
+   発動のたびに空き枠へ独立したカットインとして出す。空き枠が無い時は枠を
+   1つ作ってプールに足し（作った枠は以後使い回す）、発動を間引いたり、
+   保留にまとめたりは一切しない。同じ部員の連続発動でも畳まず、発動ごとに
+   別枠で重ねる。各カットインは表示時間（1600ms）を過ぎたら自分だけ右へ
+   抜けて退場し、古いものから順に消えていく（重なっても互いの動きは
+   打ち消さない）。
+   立ち絵は先読み＋decode 済みのURLだけを使い、発動のたびの新規取得・復号は
+   しない。スキルボイスは表示と切り離し、skillRoll 側で発動ごとに鳴らす */
 var CUTIN_SHOW_MS = 1600;
-var cutinState = { showing:false, key:null, startedAt:0, pending:null, switchTimer:0, g:null };
+var cutinSlots = null;      /* .sc-art の使い回しプール（cutinSlotList で遅延構築） */
+var cutinSeq = 0;           /* 重なり順（新しい発動ほど手前） */
+var cutinFxAnim = null;     /* 効果テキストの現在のアニメーション */
+var cutinFxTimer = 0;       /* 効果テキストを畳む予約 */
 function skillCutinOn(){ return typeof P === "undefined" || P.skillCutin !== false; }
+function cutinSlotList(){
+  if (cutinSlots) return cutinSlots;
+  var c = cutinRefs();
+  if (!c) return [];
+  var arts = c.root.querySelectorAll(".sc-art");
+  cutinSlots = [];
+  for (var i = 0; i < arts.length; i++){
+    cutinSlots.push({ art: arts[i], img: arts[i].querySelector("img"),
+      busy: false, leaving: false, timer: 0, anims: [], startedAt: 0, off: 0, g: null, key: null });
+  }
+  return cutinSlots;
+}
+function cutinAnyBusy(){
+  var slots = cutinSlotList();
+  for (var i = 0; i < slots.length; i++) if (slots[i].busy) return true;
+  return false;
+}
+function cutinFreeSlot(){
+  var slots = cutinSlotList();
+  for (var i = 0; i < slots.length; i++) if (!slots[i].busy) return slots[i];
+  return null;
+}
+/* 空き枠が無い時は表示枠を1つ作ってプールに足す。増えるのは表示が実際に
+   重なった分だけで、作った枠は以後使い回す（発動のたびの作り直しはしない） */
+function cutinNewSlot(){
+  var c = cutinRefs();
+  if (!c) return null;
+  var art = document.createElement("span");
+  art.className = "sc-art";
+  var img = document.createElement("img");
+  img.className = "sc-img";
+  img.alt = "";
+  art.appendChild(img);
+  c.root.appendChild(art);
+  var slot = { art: art, img: img, busy: false, leaving: false, timer: 0, anims: [], startedAt: 0, off: 0, g: null, key: null };
+  cutinSlotList().push(slot);
+  return slot;
+}
+/* 効果テキストは1つだけを使い回し、発動のたびに最新の発動の内容へ差し替える。
+   カットインが1枚でも出ている間は出し続け、全部退場したらフェードで畳む */
+function cutinShowFx(et){
+  var c = cutinRefs();
+  if (!c) return;
+  c.fxLabel.innerHTML = skillFxTextFor(et);
+  c.fx.style.visibility = "visible";
+  if (cutinFxAnim){ try { cutinFxAnim.cancel(); } catch(e){} cutinFxAnim = null; }
+  var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  cutinFxAnim = c.fx.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reduced ? 120 : 200, easing: "ease-out", fill: "both" });
+  if (cutinFxTimer) clearTimeout(cutinFxTimer);
+  cutinFxTimer = setTimeout(cutinMaybeHideFx, CUTIN_SHOW_MS);
+}
+function cutinMaybeHideFx(){
+  if (cutinFxTimer){ clearTimeout(cutinFxTimer); cutinFxTimer = 0; }
+  var c = cutinRefs();
+  if (!c) return;
+  if (cutinAnyBusy()){
+    cutinFxTimer = setTimeout(cutinMaybeHideFx, 250);
+    return;
+  }
+  if (cutinFxAnim){ try { cutinFxAnim.cancel(); } catch(e){} cutinFxAnim = null; }
+  var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var a = c.fx.animate([{ opacity: 0 }], { duration: reduced ? 120 : 300, fill: "both" });
+  cutinFxAnim = a;
+  a.onfinish = function(){
+    try { a.cancel(); } catch(e){}
+    if (cutinFxAnim === a) cutinFxAnim = null;
+    if (!cutinAnyBusy()) c.fx.style.visibility = "hidden";
+  };
+}
 function showSkillCutin(card, et, stageIdx){
   var c = cutinRefs();
   if (!c || !card) return;
-  cutinState.showing = true;
-  cutinState.key = card.key;
-  cutinState.startedAt = performance.now();
-  cutinState.g = G;
-  if (cutinState.switchTimer){ clearTimeout(cutinState.switchTimer); cutinState.switchTimer = 0; }
+  /* 効果テキストは発動ごとに最新のものへ差し替える */
+  cutinShowFx(et);
   var url = cutinImgReady[card.key] || cutinImgUrl(card);
   /* 立ち絵が無い部員は画像を出さず、効果テキストだけ出す（四角い画像は出さない） */
-  if (url){
-    c.art.style.display = "";
-    if (c.img.getAttribute("src") !== url) c.img.src = url;
-  } else {
-    c.art.style.display = "none";
-  }
-  c.fxLabel.innerHTML = skillFxTextFor(et);
-  cutinCancelAnims();
+  if (!url) return;
+  var slot = cutinFreeSlot();
+  if (!slot) slot = cutinNewSlot();   /* 同時表示に上限なし：枠が足りなければ足す */
+  if (!slot) return;
+  cutinSlotShow(slot, card, url, stageIdx);
+}
+/* 空き枠1つにカットインを出す。画像は先読み済みのURLの差し替えのみで、
+   新規取得・復号はしない */
+function cutinSlotShow(slot, card, url, stageIdx){
+  var c = cutinRefs();
+  if (!c) return;
+  slot.busy = true; slot.leaving = false; slot.g = G; slot.key = card.key;
+  slot.startedAt = performance.now();
+  if (slot.timer) clearTimeout(slot.timer);
+  slot.timer = setTimeout(function(){ cutinSlotLeave(slot); }, CUTIN_SHOW_MS);
+  /* 重なった時は中央への重ね合わせを基本に、少しずつずらして扇状に広げる：
+     1枚目は中央、2枚目は右、3枚目は左、4枚目はさらに右…と交互に
+     （ステージ幅の約13％ずつ）。ずらしは各カットインの入場・退場の
+     動きにそのまま乗り、互いの動きを打ち消すことはない */
+  var others = 0;
+  cutinSlotList().forEach(function(s){ if (s !== slot && s.busy) others++; });
+  var step = Math.round((c.root.clientWidth || 960) * 0.13);
+  var fan = Math.ceil(others / 2);
+  slot.off = others === 0 ? 0 : (others % 2 === 1 ? step * fan : -step * fan);
+  slot.art.style.setProperty("--scx", slot.off + "px");
+  slot.art.style.zIndex = String(++cutinSeq);
+  if (slot.img.getAttribute("src") !== url) slot.img.src = url;
+  slot.art.style.display = "";
+  cutinSlotCancelAnims(slot);
   c.root.style.visibility = "visible";
-  c.fx.style.visibility = "visible";
-  /* 本家方式：立ち絵は左からスライドインする（ステージ幅の約25％・約200ms・
-     ease-out cubic-bezier(0.33, 1, 0.68, 1)）。不透明度はスライドと同時に
-     0→0.9。効果テキスト（#skillFxText）はスライドさせず、フェードのみで
-     タイミングを合わせる。prefers-reduced-motion の時は現行どおり
-     スライドなしのフェードのみ（120ms） */
+  /* 本家方式：立ち絵は発動部員のステージ位置の側からスライドインする
+     （ステージ幅の約25％・約200ms・ease-out cubic-bezier(0.33, 1, 0.68, 1)）。
+     右側5人（index 4〜8、センター含む）は右から、左側4人（index 0〜3）は
+     左から。不透明度はスライドと同時に 0→0.9。効果テキスト（#skillFxText）は
+     スライドさせず、フェードのみでタイミングを合わせる。
+     prefers-reduced-motion の時はスライドなしのフェードのみ（120ms） */
   var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  var fadeMs = reduced ? 120 : 200;
-  if (url){
-    if (reduced){
-      cutinAnims.push(c.art.animate([{ opacity: 0 }, { opacity: 0.9 }], { duration: fadeMs, easing: "ease-out", fill: "both" }));
-    } else {
-      var slidePx = Math.round((c.root.clientWidth || 960) * 0.25);
-      /* 発動部員のステージ位置で入り方を分ける：右側5人（index 4〜8、センター含む）は
-         右から、左側4人（index 0〜3）は従来どおり左からスライドインする。
-         退場（右へ抜ける動き）は従来どおり */
-      var fromRight = (typeof stageIdx === "number" && stageIdx >= 4);
-      var startX = fromRight ? "calc(-50% + " + slidePx + "px)" : "calc(-50% - " + slidePx + "px)";
-      cutinAnims.push(c.art.animate([
-        { opacity: 0, transform: "translateX(" + startX + ")" },
-        { opacity: 0.9, transform: "translateX(-50%)" }
-      ], { duration: 200, easing: "cubic-bezier(0.33, 1, 0.68, 1)", fill: "both" }));
-    }
+  if (reduced){
+    slot.anims.push(slot.art.animate([{ opacity: 0 }, { opacity: 0.9 }], { duration: 120, easing: "ease-out", fill: "both" }));
+  } else {
+    var slidePx = Math.round((c.root.clientWidth || 960) * 0.25);
+    var fromRight = (typeof stageIdx === "number" && stageIdx >= 4);
+    var startOff = slot.off + (fromRight ? slidePx : -slidePx);
+    slot.anims.push(slot.art.animate([
+      { opacity: 0, transform: "translateX(calc(-50% + " + startOff + "px))" },
+      { opacity: 0.9, transform: "translateX(calc(-50% + " + slot.off + "px))" }
+    ], { duration: 200, easing: "cubic-bezier(0.33, 1, 0.68, 1)", fill: "both" }));
   }
-  cutinAnims.push(c.fx.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fadeMs, easing: "ease-out", fill: "both" }));
-  if (cutinTimer) clearTimeout(cutinTimer);
-  cutinTimer = setTimeout(cutinDisplayEnd, CUTIN_SHOW_MS);
 }
-/* 表示終了（1600ms）：保留があれば消さずにそのまま保留の表示へ移る */
-function cutinDisplayEnd(){
-  cutinTimer = null;
-  var st = cutinState;
-  if (st.pending && st.g === G){
-    var p = st.pending; st.pending = null;
-    showSkillCutin(p.card, p.et, p.stageIdx);
-    return;
+/* 1枚分の退場：本家方式で、立ち絵は右へ約25％スライドしながら約300ms
+   かけてフェードアウトする（ease-in cubic-bezier(0.42, 0, 1, 1)）。
+   prefers-reduced-motion の時はフェードのみ（120ms）。
+   退場が終わった枠は空きに戻して以後使い回す */
+function cutinSlotLeave(slot){
+  if (!slot.busy || slot.leaving) return;
+  slot.leaving = true;
+  if (slot.timer){ clearTimeout(slot.timer); slot.timer = 0; }
+  var c = cutinRefs();
+  if (!c){ cutinSlotFree(slot); return; }
+  var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var outMs = reduced ? 120 : 300;
+  var a;
+  if (reduced){
+    a = slot.art.animate([{ opacity: 0 }], { duration: outMs, fill: "both" });
+  } else {
+    var slidePx = Math.round((c.root.clientWidth || 960) * 0.25);
+    a = slot.art.animate([
+      { opacity: 0.9, transform: "translateX(calc(-50% + " + slot.off + "px))" },
+      { opacity: 0, transform: "translateX(calc(-50% + " + (slot.off + slidePx) + "px))" }
+    ], { duration: outMs, easing: "cubic-bezier(0.42, 0, 1, 1)", fill: "both" });
   }
-  st.showing = false; st.key = null; st.pending = null;
-  hideSkillCutin();
+  slot.anims.push(a);
+  var done = false;
+  var finish = function(){
+    if (done) return; done = true;
+    try { a.cancel(); } catch(e){}
+    slot.art.style.display = "none";
+    cutinSlotFree(slot);
+  };
+  a.onfinish = finish;
+  setTimeout(finish, outMs + 100);   /* onfinish が来ない環境でも枠は必ず空ける */
 }
-/* 保留の表示への切り替えを、最低表示時間（900ms）に達した時点で予約する */
-function scheduleCutinSwitch(){
-  var st = cutinState;
-  if (st.switchTimer) return;
-  var wait = CUTIN_MIN_MS - (performance.now() - st.startedAt);
-  if (wait < 0) wait = 0;
-  st.switchTimer = setTimeout(function(){
-    st.switchTimer = 0;
-    if (!st.showing || !st.pending || st.g !== G) return;
-    var p = st.pending; st.pending = null;
-    showSkillCutin(p.card, p.et, p.stageIdx);
-  }, wait);
+/* 枠が空いたら：全部の枠が空いた時点で土台と効果テキストを畳む */
+function cutinSlotFree(slot){
+  slot.busy = false; slot.leaving = false;
+  if (!cutinAnyBusy()){
+    var c = cutinRefs();
+    if (c) c.root.style.visibility = "hidden";
+    cutinMaybeHideFx();
+  }
 }
-/* 設定で「声のみ」に切り替えた時など：表示中・保留中・予約中のカットインをその場で畳む */
+/* 設定で「声のみ」に切り替えた時など：表示中・退場中・予約中の
+   カットインをその場で全部畳む */
 function resetCutinDisplay(){
-  var st = cutinState;
-  st.showing = false; st.key = null; st.pending = null;
-  if (st.switchTimer){ clearTimeout(st.switchTimer); st.switchTimer = 0; }
-  if (cutinTimer){ clearTimeout(cutinTimer); cutinTimer = null; }
   if (typeof _cutinQueue !== "undefined"){
-    _cutinQueue.card = null; _cutinQueue.et = null; _cutinQueue.stageIdx = null;
+    _cutinQueue.items = [];
     if (_cutinQueue.raf){ cancelAnimationFrame(_cutinQueue.raf); _cutinQueue.raf = 0; }
   }
-  cutinCancelAnims();
+  if (cutinFxTimer){ clearTimeout(cutinFxTimer); cutinFxTimer = 0; }
+  if (cutinFxAnim){ try { cutinFxAnim.cancel(); } catch(e){} cutinFxAnim = null; }
+  cutinSlotList().forEach(function(slot){
+    if (slot.timer){ clearTimeout(slot.timer); slot.timer = 0; }
+    cutinSlotCancelAnims(slot);
+    slot.busy = false; slot.leaving = false;
+    slot.art.style.display = "none";
+  });
   var c = cutinRefs();
   if (c){
     c.root.style.visibility = "hidden";
     if (c.fx) c.fx.style.visibility = "hidden";
   }
-}
-function hideSkillCutin(){
-  var c = cutinRefs();
-  if (!c) return;
-  /* 本家方式：立ち絵は右へ約25％スライドしながら約300msかけてフェードアウト
-     する（ease-in cubic-bezier(0.42, 0, 1, 1)）。効果テキストは現行どおり
-     opacity のみ。prefers-reduced-motion の時は両方ともフェードのみ（120ms） */
-  var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  var outMs = reduced ? 120 : 300;
-  var jobs = [{ elm: c.fx, frames: [{ opacity: 0 }] }];
-  if (c.art.style.display !== "none"){
-    if (reduced){
-      jobs.push({ elm: c.art, frames: [{ opacity: 0 }] });
-    } else {
-      var slidePx = Math.round((c.root.clientWidth || 960) * 0.25);
-      jobs.push({ elm: c.art, frames: [
-        { opacity: 0.9, transform: "translateX(-50%)" },
-        { opacity: 0, transform: "translateX(calc(-50% + " + slidePx + "px))" }
-      ], easing: "cubic-bezier(0.42, 0, 1, 1)" });
-    }
-  }
-  var done = 0;
-  jobs.forEach(function(job){
-    var opts = { duration: outMs, fill: "both" };
-    if (job.easing) opts.easing = job.easing;
-    var a = job.elm.animate(job.frames, opts);
-    cutinAnims.push(a);
-    a.onfinish = function(){
-      try { a.cancel(); } catch(e){}
-      if (++done >= jobs.length){
-        c.root.style.visibility = "hidden";
-        c.fx.style.visibility = "hidden";
-      }
-    };
-  });
 }
 
 /* ---------- ライブ背景（本家：曲×難易度で決まる実背景画像） ----------
@@ -5882,15 +6081,15 @@ function applySkillEffect(et, row, slot){
   else if (et === 2600){ G.fx.attrMul.push({ slot: slot, mul: ev, until: t + dur }); }
   else if (et === 2800){ G.fx.tapBonus.push({ val: ev * ((typeof charmMul === "function") ? charmMul(slot) : 1), until: t + dur }); }
 }
-/* カットイン表示の入口（直列化は cutinState 側で管理する）：
-   ・表示していない時 → タップ判定の同期処理から外し、次のフレームですぐ出す
-   ・表示中で同じ部員の再発動 → 表示は作り直さない（何もしない）
-   ・表示中で別の部員の発動 → 保留に最新1件だけ控え、最低表示時間（900ms）
-     に達したら切り替える（scheduleCutinSwitch）
+/* カットイン表示の入口：
+   ・タップ判定の同期処理からは外し、次のフレームでまとめて表示側へ渡す
+     （発動が何件重なっても、判定の場で DOM 作業はしない）
+   ・表示側（showSkillCutin）は発動ごとに独立したカットインを、件数に
+     上限なく重ねる。同じ部員の連続発動でも畳まない
    設定が「声のみ」の時はカットインを一切出さない。
    スキルの効果・ログ・スコアは skillRoll 内で従来どおり即時に適用され、
    スキルボイスも表示とは切り離して skillRoll 側で発動ごとに鳴らす */
-var _cutinQueue = { card: null, et: null, stageIdx: null, raf: 0, g: null };
+var _cutinQueue = { items: [], raf: 0, g: null };
 /* 編成スロット→ステージ位置（laneMembers と同じ並び替え規則：センターを抜いて index 4 へ） */
 function stageIndexOfSlot(slot){
   var cs = P.centerSlot;
@@ -5901,19 +6100,14 @@ function stageIndexOfSlot(slot){
 function queueSkillCutin(card, et, stageIdx){
   if (!card) return;
   if (!skillCutinOn()) return;
-  var st = cutinState;
-  if (st.showing && st.g === G){
-    if (st.key === card.key) return;
-    st.pending = { card: card, et: et, stageIdx: stageIdx };
-    scheduleCutinSwitch();
-    return;
-  }
-  _cutinQueue.card = card; _cutinQueue.et = et; _cutinQueue.stageIdx = stageIdx; _cutinQueue.g = G;
+  _cutinQueue.items.push({ card: card, et: et, stageIdx: stageIdx });
+  _cutinQueue.g = G;
   if (_cutinQueue.raf) return;
   _cutinQueue.raf = requestAnimationFrame(function(){
     _cutinQueue.raf = 0;
-    var c = _cutinQueue.card, e = _cutinQueue.et, si = _cutinQueue.stageIdx; _cutinQueue.card = null; _cutinQueue.et = null; _cutinQueue.stageIdx = null;
-    if (c && _cutinQueue.g === G && (!cutinState.showing || cutinState.g !== G)) showSkillCutin(c, e, si);
+    var items = _cutinQueue.items; _cutinQueue.items = [];
+    if (_cutinQueue.g !== G) return;
+    items.forEach(function(it){ showSkillCutin(it.card, it.et, it.stageIdx); });
   });
 }
 function skillRoll(m){
@@ -6844,28 +7038,33 @@ function pauseLive(){
   else if (AC) AC.suspend();
   $("pauseOverlay").classList.add("show");
 }
-/* 一時停止は長押し（0.6秒）でのみ開く。右端レーン狙いの通常タップが
-   ボタンに触れても止まらないようにするための誤タップ防止。 */
-var pauseHoldTimer = null;
-function cancelPauseHold(){
-  if (pauseHoldTimer){ clearTimeout(pauseHoldTimer); pauseHoldTimer = null; }
-  $("pauseBtn").classList.remove("holding");
+/* 一時停止は本家どおり通常タップで開く。以前の「0.6秒長押しでのみ開く」
+   仕様は、先生から「押しても無反応」と報告されたため廃止した（2026-12-13）。
+   本家スクフェスのポーズボタンもタップで即ポーズ画面が開く。
+   ボタンは画面左上の隅にあり、レーン判定（laneFromPoint）の範囲外なので
+   ノーツ狙いのタップと競合しない。ステージ側の入力ハンドラも、ボタン上の
+   タッチはレーンとして処理しない（hitPauseBtnOffLane）。 */
+function pauseBtnLaneHit(x, y){
+  return curView === "live" && typeof laneFromPoint === "function" && laneFromPoint(x, y) >= 0;
 }
 $("pauseBtn").addEventListener("pointerdown", function(e){
-  if (curView === "live" && typeof laneFromPoint === "function" && laneFromPoint(e.clientX, e.clientY) >= 0) return;
+  if (pauseBtnLaneHit(e.clientX, e.clientY)) return;
   e.preventDefault(); e.stopPropagation();
-  cancelPauseHold();
-  $("pauseBtn").classList.add("holding");
-  pauseHoldTimer = setTimeout(function(){
-    pauseHoldTimer = null;
-    $("pauseBtn").classList.remove("holding");
-    pauseLive();
-  }, 600);
+  pauseLive();
 });
-["pointerup", "pointerleave", "pointercancel"].forEach(function(ev){
-  $("pauseBtn").addEventListener(ev, cancelPauseHold);
+$("pauseBtn").addEventListener("touchstart", function(e){
+  /* Pointer Events が届かない環境向けの保険。pointerdown で開いた後は
+     pauseLive 側の G.paused ガードにより二重には開かない */
+  var t = e.changedTouches && e.changedTouches[0];
+  if (t && pauseBtnLaneHit(t.clientX, t.clientY)) return;
+  e.stopPropagation();
+  pauseLive();
+}, { passive: true });
+$("pauseBtn").addEventListener("click", function(e){
+  e.preventDefault(); e.stopPropagation();
+  if (pauseBtnLaneHit(e.clientX, e.clientY)) return;
+  pauseLive();
 });
-$("pauseBtn").addEventListener("click", function(e){ e.preventDefault(); e.stopPropagation(); });
 $("pauseBtn").addEventListener("contextmenu", function(e){ e.preventDefault(); });
 /* ライブ中のオート切替ボタン：ステージの入力ハンドラへ伝播させず、
    ボタン自身の click だけで切り替える（ポーズボタンの配線と同じ流儀） */
