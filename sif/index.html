@@ -481,60 +481,46 @@
         text-shadow:0 3px 0 #e83e6e, 0 6px 22px rgba(0,0,0,.5); opacity:0; pointer-events:none; white-space:nowrap;
       }
       #feverBanner.pop{ animation:feverPop 1.1s ease-out forwards; }
-      /* 特技発動カットイン（本家 live_cut_in 風：ステージ中央帯を横切る大きなバナーに、
-         発動部員の立ち絵を大きく＋特技名を表示する。ステージ内の要素なので、
-         縦向き端末の90度回転表示（#app.rot）でも横帯として正しく見える。
-         枠・光のアクセント色はレアリティ別：N=緑／R=青／SR=ピンク／SSR=金／UR=紫） */
+      /* 特技発動カットイン（本家 live_cut_in 風：発動部員の立ち絵が画面左から
+         スライドインし、帯の上に名前と特技名を添える。レイヤーはレーンアイコン
+         （.lane-icon の z-index:3）より背面の z-index:2 に置き、アイコンを
+         見た目にも入力にも覆わない。DOM は1つだけ使い回し、発動時は中身の
+         差し替えのみ。アニメーションは JS の WAAPI で transform / opacity のみ。
+         帯・タグのアクセント色はレアリティ別：N=緑／R=青／SR=ピンク／SSR=金／UR=紫） */
       #skillCutin{
-        position:absolute; left:0; right:0; top:55%; z-index:8; pointer-events:none;
-        height:34%; min-height:150px; box-sizing:border-box;
-        display:flex; align-items:flex-end; gap:10px;
-        padding:0 26px 0 6px;
+        position:absolute; left:0; right:0; top:50%; height:68%; z-index:2; pointer-events:none;
+        transform:translateY(-50%); visibility:hidden;
         color:#fff; --rar:#ffb62e;
-        opacity:0; transform:translate(-103%, -50%);
-        transition:transform .28s ease-out, opacity .18s ease-out;
       }
-      #skillCutin.show{ opacity:1; transform:translate(0, -50%); }
       #skillCutin .sc-band{
-        position:absolute; inset:0; z-index:0; overflow:hidden;
-        background:linear-gradient(90deg, rgba(24,12,54,.88), rgba(90,20,70,.78));
+        position:absolute; left:0; right:0; top:50%; height:44%;
+        transform:translateY(-50%); opacity:0;
+        background:linear-gradient(90deg, rgba(24,12,54,.85), rgba(90,20,70,.55) 55%, rgba(90,20,70,.08));
         border-top:3px solid var(--rar); border-bottom:3px solid var(--rar);
-        box-shadow:0 6px 22px rgba(0,0,0,.45), 0 0 24px var(--rar);
       }
-      /* 表示中に光が一度だけ流れる（点滅はしない） */
-      #skillCutin .sc-band::after{
-        content:""; position:absolute; top:0; bottom:0; left:-55%; width:42%;
-        background:linear-gradient(105deg, transparent, rgba(255,255,255,.32), transparent);
-        transform:skewX(-18deg);
-      }
-      #skillCutin.show .sc-band::after{ animation:scSweep .9s ease-out .05s 1 both; }
-      @keyframes scSweep{ from{ left:-55%; } to{ left:130%; } }
-      /* 立ち絵：バナーの約1.35倍の高さで上下にはみ出し、下端をバナーの下端に揃える。
-         object-fit:contain でイラスト全体が切れずに見える */
       #skillCutin .sc-art{
-        position:relative; z-index:1; flex:0 0 auto; height:135%;
-        display:flex; align-items:flex-end;
-      }
-      #skillCutin .sc-art::before{
-        content:""; position:absolute; left:50%; top:58%; z-index:0;
-        width:120%; aspect-ratio:1; transform:translate(-50%,-50%);
-        border-radius:50%; opacity:.5;
-        background:radial-gradient(circle, var(--rar) 0%, transparent 70%);
+        position:absolute; left:1.5%; bottom:0; height:122%;
+        display:flex; align-items:flex-end; opacity:0;
       }
       #skillCutin .sc-art img{
-        position:relative; z-index:1; height:100%; width:auto; max-width:38vw;
-        object-fit:contain; display:block;
-        filter:drop-shadow(0 4px 10px rgba(0,0,0,.45));
+        height:100%; width:auto; max-width:46vw; object-fit:contain; display:block;
+        filter:drop-shadow(0 4px 12px rgba(0,0,0,.5));
       }
+      #skillCutin .sc-plate{
+        position:absolute; left:34%; right:12px; top:50%; transform:translateY(-50%);
+        display:flex; flex-direction:column; gap:3px; opacity:0;
+      }
+      #skillCutin .sc-tag{
+        align-self:flex-start; font-size:11px; font-weight:800; letter-spacing:.18em;
+        background:var(--rar); color:#2a1030; border-radius:999px; padding:2px 10px;
+      }
+      #skillCutin .sc-name{ font-size:14px; font-weight:800; color:#ffd94d; text-shadow:0 1px 4px rgba(0,0,0,.65); }
+      #skillCutin .sc-skill{ font-size:clamp(26px, 4.2vw, 38px); font-weight:800; line-height:1.25; text-shadow:0 2px 0 rgba(120,10,60,.55), 0 3px 10px rgba(0,0,0,.55); }
       #skillCutin[data-rar="N"]{ --rar:#9ccc65; }
       #skillCutin[data-rar="R"]{ --rar:#35a2ff; }
       #skillCutin[data-rar="SR"]{ --rar:#ff5e8a; }
       #skillCutin[data-rar="SSR"]{ --rar:#ffb62e; }
       #skillCutin[data-rar="UR"]{ --rar:#c77dff; }
-      #skillCutin .sc-text{ position:relative; z-index:1; flex:1; min-width:0; align-self:center; display:flex; flex-direction:column; gap:4px; }
-      #skillCutin .sc-name{ font-size:14px; font-weight:800; color:#ffd94d; text-shadow:0 1px 4px rgba(0,0,0,.6); }
-      #skillCutin .sc-skill{ font-size:clamp(28px, 4.5vw, 40px); font-weight:800; line-height:1.25; text-shadow:0 2px 0 rgba(120,10,60,.55), 0 3px 10px rgba(0,0,0,.55); }
-      @media (prefers-reduced-motion: reduce){ #skillCutin{ transition:none; } #skillCutin.show .sc-band::after{ animation:none; } }
       @keyframes feverPop{ 0%{ opacity:0; transform:translate(-50%,-50%) scale(.6);} 18%{ opacity:1; transform:translate(-50%,-50%) scale(1.12);} 30%{ transform:translate(-50%,-50%) scale(1);} 75%{ opacity:1;} 100%{ opacity:0; transform:translate(-50%,-56%) scale(1);} }
       #countOverlay, #pauseOverlay, #failOverlay{
         position:absolute; inset:0; z-index:9; display:none; align-items:center; justify-content:center; flex-direction:column; gap:14px;
@@ -995,7 +981,7 @@
             <button id="pauseBtn" aria-label="長押しで一時停止" title="長押しで一時停止">II</button>
             <div id="comboBox"><div id="comboNum">0</div><div class="clabel">COMBO</div></div>
             <div id="feverBanner">FEVER TIME!</div>
-            <div id="skillCutin" aria-live="polite"></div>
+            <div id="skillCutin" aria-hidden="true"><span class="sc-band"></span><span class="sc-art"><img id="cutinImg" alt=""></span><span class="sc-plate"><span class="sc-tag">特技発動！</span><span class="sc-name" id="cutinName"></span><span class="sc-skill" id="cutinSkill"></span></span></div>
             <div id="countOverlay"><img id="countJacket" alt=""><div id="countNum">3</div><div id="countSong" style="font-weight:800"></div></div>
             <div id="pauseOverlay">
               <div class="ov-title">一時停止中</div>
@@ -2835,6 +2821,7 @@ function audioGestureRetry(){
   try{ if (voiceWanted && voiceAudio && voiceAudio.paused){ var p1 = voiceAudio.play(); if (p1 && p1.catch) p1.catch(function(){}); } }catch(e){}
   try{ if (storyBgmWanted && storyBgmAudio && storyBgmAudio.paused){ var p2 = storyBgmAudio.play(); if (p2 && p2.catch) p2.catch(function(){}); } }catch(e){}
   try{ if (window.G && G.audioEl && G.audioStarted && !G.paused && !G.over && G.audioEl.paused){ var p3 = G.audioEl.play(); if (p3 && p3.catch) p3.catch(function(){}); } }catch(e){}
+  try{ if (typeof voiceGestureKick === "function") voiceGestureKick(); }catch(e){}
 }
 document.addEventListener("pointerdown", function(){ audioGestureRetry(); }, true);
 /* その話で使う立ち絵を先読みして、台詞送りで切り替えが遅れないようにする */
@@ -3809,47 +3796,129 @@ function sumComboFever(t){
   return s;
 }
 var cutinTimer = null;
-/* ---------- 特技発動ボイス（本家：発動した部員自身の声をカットインと同時に鳴らす） ----------
+/* ---------- 声チャンネル（特技ボイス＋リザルトボイスの統一再生） ----------
+   iOS Safari は、ライブ終了時に新規作成した Audio 要素の play() を自動再生制限で
+   弾く。そこで声は要素を作らず、タップSEと同じ WebAudio の AudioContext（AC）から
+   再生する。AC は ensureAudio() がジェスチャ起点で作り／resume する既存の仕組みを
+   そのまま使い、声専用の GainNode（音量 0.9）を通す。音源はライブ開始時に
+   fetch＋decodeAudioData でバッファ化しておくので、発動・リザルトの瞬間に
+   読み込みや復号で止まらない。新しい声が来たら前の声を止める。
+   失敗は握り潰さず console.warn（[voice]）で分かる形にする。
+   AC が止まっていた場合は nav_stuck_fix の audioGestureRetry から
+   voiceGestureKick() が呼ばれ、次のタップで再試行する（仕組みは一本化）。 */
+var VOICE_BUF = {};        /* url -> decode 済み AudioBuffer */
+var VOICE_LOADING = {};    /* url -> 先読み中フラグ */
+var voiceGain = null;      /* 声専用ゲイン（音量 0.9） */
+var voiceSrc = null;       /* 再生中の BufferSource（常に1つだけ） */
+var voiceWantedUrl = null; /* 再生したいのにまだ鳴らせていない声 */
+var voiceToken = 0;        /* 差し替え世代（古い非同期完了を無効化する） */
+function voiceErr(msg, err){ try { console.warn("[voice] " + msg, err || ""); } catch(e){} }
+function voiceEnsureGain(){
+  if (!AC) return false;
+  if (!voiceGain){ voiceGain = AC.createGain(); voiceGain.gain.value = 0.9; voiceGain.connect(AC.destination); }
+  return true;
+}
+function preloadVoice(url){
+  if (!url || VOICE_BUF[url] || VOICE_LOADING[url]) return;
+  VOICE_LOADING[url] = 1;
+  fetch(url).then(function(r){
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.arrayBuffer();
+  }).then(function(ab){
+    if (!AC) throw new Error("AudioContext がありません");
+    return AC.decodeAudioData(ab);
+  }).then(function(buf){
+    delete VOICE_LOADING[url];
+    VOICE_BUF[url] = buf;
+    if (voiceWantedUrl === url && AC && AC.state === "running") playVoiceNow(url);
+  }).catch(function(err){
+    delete VOICE_LOADING[url];
+    voiceErr("先読みに失敗しました: " + url, err);
+  });
+}
+function stopVoiceSrc(){
+  if (voiceSrc){ var s = voiceSrc; voiceSrc = null; try { s.onended = null; s.stop(); } catch(e){} }
+}
+function playVoiceNow(url){
+  var buf = VOICE_BUF[url];
+  if (!buf || !AC || AC.state !== "running") return false;
+  if (!voiceEnsureGain()){ voiceErr("ゲインを用意できず再生できません: " + url); return false; }
+  stopVoiceSrc();
+  var s = AC.createBufferSource();
+  s.buffer = buf;
+  s.connect(voiceGain);
+  voiceSrc = s;
+  if (voiceWantedUrl === url) voiceWantedUrl = null;
+  s.onended = function(){ if (voiceSrc === s) voiceSrc = null; };
+  try { s.start(); return true; }
+  catch(e){ voiceErr("再生開始に失敗しました: " + url, e); if (voiceSrc === s) voiceSrc = null; return false; }
+}
+/* 声チャンネルで url を再生する（前の声は止まる）。その場で鳴らせない時は
+   voiceWantedUrl に残し、先読み完了時・AC 再開時・次のタップで再試行する */
+function playVoiceUrl(url){
+  stopVoiceSrc();
+  voiceWantedUrl = null;
+  if (!url){ voiceToken++; return; }
+  var tk = ++voiceToken;
+  if (!AC) ensureAudio();
+  if (!AC){ voiceErr("AudioContext が無く再生できません: " + url); return; }
+  voiceWantedUrl = url;
+  if (AC.state === "running"){
+    if (VOICE_BUF[url]) playVoiceNow(url);
+    else preloadVoice(url);
+  } else {
+    if (!VOICE_BUF[url]) preloadVoice(url);   /* decode は止まっていても進むので先に済ませる */
+    var pr = AC.resume();
+    if (pr && pr.then) pr.then(function(){
+      if (voiceToken === tk && voiceWantedUrl === url && VOICE_BUF[url]) playVoiceNow(url);
+    }, function(err){ voiceErr("AudioContext の再開に失敗しました", err); });
+  }
+}
+function stopVoiceChan(){
+  voiceToken++;
+  voiceWantedUrl = null;
+  stopVoiceSrc();
+}
+/* audioGestureRetry（nav_stuck_fix）から呼ばれる：ジェスチャの中で AC を再開し、
+   再生待ちの声があれば鳴らす */
+function voiceGestureKick(){
+  if (!AC) return;
+  if (AC.state === "suspended"){
+    var pr = AC.resume();
+    if (pr && pr.then) pr.then(function(){
+      if (voiceWantedUrl && VOICE_BUF[voiceWantedUrl]) playVoiceNow(voiceWantedUrl);
+    }, function(err){ voiceErr("AudioContext の再開に失敗しました", err); });
+  } else if (voiceWantedUrl){
+    if (VOICE_BUF[voiceWantedUrl]) playVoiceNow(voiceWantedUrl);
+    else preloadVoice(voiceWantedUrl);
+  }
+}
+/* ---------- 特技発動ボイス（本家：発動した部員自身の声をカットインと同時に鳴らす）
    対応表 SKILL_VOICE（unit_m.skill_asset_voice_id → asset_voice_m.voice_asset）に無い部員は
-   本家でも声が無いので無音のままにする。音量はストーリーボイスと同じ 0.9 */
-var skillVoiceAudio = null;
-var skillVoiceCache = {};
+   本家でも声が無いので無音のままにする。音量はストーリーボイスと同じ 0.9（声チャンネルのゲイン） */
 function skillVoiceUrl(card){
   if (!card) return null;
   var f = SKILL_VOICE[card.unitId];
   return f ? ASSET_BASE + "voice/skill/" + f : null;
 }
-/* 本家の cacheVoice 相当：ライブ開始時に編成9人分の声（対応表にあるものだけ）を先読みする */
+/* 本家の cacheVoice 相当：ライブ開始（カウントダウン中）に編成9人分の特技ボイスと
+   センターのリザルトボイス（成功・失敗）を先読みし、decode まで済ませる */
 function cacheSkillVoices(){
-  skillVoiceCache = {};
-  (P.formation || []).forEach(function(key){
-    var url = skillVoiceUrl(cardByKey(key));
-    if (!url || skillVoiceCache[url]) return;
-    var a = new Audio();
-    a.preload = "auto";
-    a.src = url;
-    skillVoiceCache[url] = a;
-  });
+  (P.formation || []).forEach(function(key){ preloadVoice(skillVoiceUrl(cardByKey(key))); });
+  var pack = centerResultPack();
+  if (pack){
+    if (pack.vs) preloadVoice(ASSET_BASE + "voice/result/" + pack.vs);
+    if (pack.vf) preloadVoice(ASSET_BASE + "voice/result/" + pack.vf);
+  }
 }
 function playSkillVoice(card){
   /* 新しい特技が発動したら前の声は止めてから新しい声を鳴らす（カットインの差し替えと同じ動き） */
-  if (skillVoiceAudio){ try { skillVoiceAudio.pause(); } catch(e){} skillVoiceAudio = null; }
-  var url = skillVoiceUrl(card);
-  if (!url) return;
-  var a = skillVoiceCache[url];
-  if (!a){ a = new Audio(); a.src = url; skillVoiceCache[url] = a; }
-  skillVoiceAudio = a;
-  a.volume = 0.9;
-  try { a.currentTime = 0; } catch(e){}
-  var pr = a.play();
-  if (pr && pr.catch) pr.catch(function(){});
+  playVoiceUrl(skillVoiceUrl(card));
 }
-function stopSkillVoice(){
-  if (skillVoiceAudio){ try { skillVoiceAudio.pause(); } catch(e){} skillVoiceAudio = null; }
-}
+function stopSkillVoice(){ stopVoiceChan(); }
+
 /* ---------- リザルトのセンター表示と台詞ボイス（本家 LiveResult の showCenterUnit +
    FunctionVoice FUNC_ID_LIVE。対応表 RESULT_PACK に無い要素は本家でも無いので出さない） ---------- */
-var resultVoiceAudio = null;
 function centerResultPack(){
   var c = centerCard();
   return c ? (RESULT_PACK[c.unitId] || null) : null;
@@ -3882,19 +3951,13 @@ function renderFailCenter(){
   var pack = card ? (RESULT_PACK[card.unitId] || null) : null;
   box.innerHTML = (card && pack) ? naviImgHTML(card, "fail-navi") + centerBubbleHTML(card, pack.tf) : "";
 }
-/* リザルト専用ボイス：特技ボイスと同じ流儀（専用 Audio・音量0.9・新しい声で前を止める） */
+/* リザルトボイス（成功・失敗とも）：特技ボイスと同じ声チャンネルから鳴らす。
+   ライブ開始時に decode 済みなので、最後のタップから数秒空いても鳴る */
 function playResultVoice(file){
-  stopResultVoice();
-  if (!file) return;
-  var a = new Audio(ASSET_BASE + "voice/result/" + file);
-  a.volume = 0.9;
-  resultVoiceAudio = a;
-  var pr = a.play();
-  if (pr && pr.catch) pr.catch(function(){});
+  playVoiceUrl(file ? ASSET_BASE + "voice/result/" + file : null);
 }
-function stopResultVoice(){
-  if (resultVoiceAudio){ try { resultVoiceAudio.pause(); } catch(e){} resultVoiceAudio = null; }
-}
+function stopResultVoice(){ stopVoiceChan(); }
+
 /* ---------- リザルトBGM（本家 common/bgm.lua の RESULT = BGM_008） ----------
    画面が result の間だけ BGM 要素の曲を BGM_008 に差し替え、それ以外は従来のホームBGMに戻す。
    bgmStarted / bgmMuted / 音量の仕組みは bgmUpdate がそのまま面倒を見る */
@@ -3920,18 +3983,120 @@ function cutinImgFb(el){
   if (fb2 && !el._cf3){ el._cf3 = 1; el.src = fb2; return; }
   if (!el._cf4){ el._cf4 = 1; el.src = el.getAttribute("data-ph") || PH_FACE; }
 }
-function showSkillCutin(card){
-  var el = $("skillCutin");
-  if (!el || !card) return;
-  el.setAttribute("data-rar", card.rarity || "");
-  el.innerHTML = '<span class="sc-band"></span><span class="sc-art"><img src="' + cardImg(card) + '" data-fb="' + (cardImgLocal(card) || "") + '" data-face="' + cardFace(card) + '" data-fb2="' + (cardFaceLocal(card) || "") + '" data-ph="' + PH_FACE + '" onerror="cutinImgFb(this)" alt="' + card.name + '"></span>'
-    + '<span class="sc-text"><span class="sc-name">' + card.name + '</span>'
-    + '<span class="sc-skill">特技発動！「' + card.skill + '」</span></span>';
-  playSkillVoice(card);
-  el.classList.remove("show"); void el.offsetWidth; el.classList.add("show");
-  if (cutinTimer) clearTimeout(cutinTimer);
-  cutinTimer = setTimeout(function(){ el.classList.remove("show"); }, 1700);
+/* ---------- 特技発動カットイン（本家 live_cut_in 風） ----------
+   DOM は最初から1つだけ置いてあり（#skillCutin）、発動時は画像・名前・特技名の
+   差し替えのみ。innerHTML 再構築・強制リフロー・その場読み込みはしない。
+   立ち絵はライブ開始時に先読み＋decode まで済ませる。アニメーションは
+   transform / opacity のみ（WAAPI）。表示中の再発動は作り直さず差し替える */
+var cutinImgReady = {};   /* card.key -> 読み込み・復号まで済んだ立ち絵URL */
+var _cutinRefs = null;
+function cutinRefs(){
+  if (_cutinRefs) return _cutinRefs;
+  var root = $("skillCutin");
+  if (!root) return null;
+  _cutinRefs = {
+    root: root,
+    band: root.querySelector(".sc-band"),
+    art: root.querySelector(".sc-art"),
+    img: $("cutinImg"),
+    plate: root.querySelector(".sc-plate"),
+    name: $("cutinName"),
+    skill: $("cutinSkill")
+  };
+  return _cutinRefs;
 }
+/* カットインの立ち絵：リザルトと同じ navi 立ち絵（覚醒済みで r があれば r、なければ n）。
+   navi が無い部員はカードイラストに落とす */
+function cutinImgUrl(card){
+  var pack = RESULT_PACK[card.unitId];
+  if (pack){
+    var f = (cardState(card.key).awake && pack.r) ? pack.r : (pack.n || pack.r);
+    if (f) return ASSET_BASE + "navi/" + f;
+  }
+  return cardImg(card);
+}
+function cutinCandidates(card){
+  var list = [], seen = {};
+  function push(u){ if (u && !seen[u]){ seen[u] = 1; list.push(u); } }
+  push(cutinImgUrl(card));
+  push(cardImg(card));
+  push(cardImgLocal(card));
+  push(cardFace(card));
+  push(cardFaceLocal(card));
+  push(PH_FACE);
+  return list;
+}
+/* 編成9人分の立ち絵を先読みし、decode まで済ませて使えるURLを控える */
+function preloadCutinAssets(){
+  (P.formation || []).forEach(function(key){
+    var card = cardByKey(key);
+    if (!card || cutinImgReady[card.key]) return;
+    var cands = cutinCandidates(card);
+    var i = 0;
+    var tryNext = function(){
+      if (i >= cands.length){ try { console.warn("[cutin] 立ち絵を読み込めませんでした: " + card.name); } catch(e){} return; }
+      var url = cands[i++];
+      var im = new Image();
+      im.onload = function(){
+        var done = function(){ cutinImgReady[card.key] = url; };
+        if (im.decode){ var dp = im.decode(); if (dp && dp.then) dp.then(done, done); else done(); }
+        else done();
+      };
+      im.onerror = tryNext;
+      im.src = url;
+    };
+    tryNext();
+  });
+}
+var cutinAnims = [];
+function cutinCancelAnims(){
+  cutinAnims.forEach(function(a){ try { a.cancel(); } catch(e){} });
+  cutinAnims = [];
+}
+function showSkillCutin(card){
+  var c = cutinRefs();
+  if (!c || !card) return;
+  var url = cutinImgReady[card.key] || cutinImgUrl(card);
+  if (c.img.getAttribute("src") !== url) c.img.src = url;
+  c.name.textContent = card.name;
+  c.skill.textContent = "「" + card.skill + "」";
+  c.root.setAttribute("data-rar", card.rarity || "");
+  playSkillVoice(card);
+  cutinCancelAnims();
+  c.root.style.visibility = "visible";
+  /* レアリティ別の開始アニメーション（本家 cut_in_r_start / sr / ssr / ur 相当：
+     高レアほど長く、SSR・UR はわずかに拡大しながら入る） */
+  var rar = card.rarity || "";
+  var dur = rar === "UR" ? 340 : (rar === "SSR" ? 300 : (rar === "SR" ? 260 : 220));
+  var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  if (reduced){
+    [c.band, c.art, c.plate].forEach(function(elm){
+      cutinAnims.push(elm.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, fill: "both" }));
+    });
+  } else {
+    var grow = (rar === "SSR" || rar === "UR");
+    cutinAnims.push(c.band.animate(
+      [{ transform: "translate(-34px,-50%)", opacity: 0 }, { transform: "translate(0,-50%)", opacity: 1 }],
+      { duration: dur, easing: "ease-out", fill: "both" }));
+    cutinAnims.push(c.art.animate(
+      grow ? [{ transform: "translateX(-52px) scale(.94)", opacity: 0 }, { transform: "translateX(0) scale(1)", opacity: 1 }]
+           : [{ transform: "translateX(-52px)", opacity: 0 }, { transform: "translateX(0)", opacity: 1 }],
+      { duration: dur, easing: "cubic-bezier(.2,.8,.25,1)", fill: "both" }));
+    cutinAnims.push(c.plate.animate(
+      [{ transform: "translate(26px,-50%)", opacity: 0 }, { transform: "translate(0,-50%)", opacity: 1 }],
+      { duration: dur, delay: 40, easing: "ease-out", fill: "both" }));
+  }
+  if (cutinTimer) clearTimeout(cutinTimer);
+  cutinTimer = setTimeout(hideSkillCutin, 1600);
+}
+function hideSkillCutin(){
+  var c = cutinRefs();
+  if (!c) return;
+  var a = c.root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "both" });
+  cutinAnims.push(a);
+  a.onfinish = function(){ c.root.style.visibility = "hidden"; try { a.cancel(); } catch(e){} };
+}
+
 /* ---------- ライブ背景（本家：曲×難易度で決まる実背景画像） ----------
    LIVE_BG（live_setting_m → asset_background_m の実対応）から引き、読めた場合だけ差し替える。
    読めない場合は従来のグラデーションのまま */
@@ -4058,6 +4223,7 @@ function startLive(song, diff, chartData){
   G.fx = { judgeUps: [], rateMul: 1, rateMulUntil: -1, perfectBonus: [], tapBonus: [], comboFever: [], attrMul: [], sync: [] };
   G.members = buildSkillStates();
   cacheSkillVoices();       /* 特技発動ボイスを先読み（本家 cacheVoice 相当） */
+  preloadCutinAssets();     /* 特技カットインの立ち絵9人分を先読み＋decode */
   applyLiveBg(song, diff);  /* 曲×難易度の実背景画像を差し替え（読めなければ従来のまま） */
   G.notesJudged = 0; G.perfects = 0; G.starPerfects = 0;
   G.lastSkill = null; G.lvBoost = 0; G.skillLog = [];
