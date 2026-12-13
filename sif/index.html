@@ -518,6 +518,20 @@
         100%{ background:rgba(232,62,110,.9); transform:scale(.88); }
       }
       @media (prefers-reduced-motion: reduce){ #pauseBtn.holding{ animation:none; background:rgba(232,62,110,.9); } }
+      /* オートプレイ切替ボタン（ライブ中）：右上のフィーバーゲージの下に置く小さなピル。
+         タップで即オン／オフでき、オンの間はピンクに光る。ステージのノーツ入力とは
+         別経路（ボタン自身のハンドラで伝播を止める）なのでレーン判定には触れない */
+      #autoLiveBtn{
+        position:absolute; top:52px; right:10px; z-index:6;
+        min-height:32px; border-radius:999px; border:2px solid rgba(255,255,255,.75);
+        background:rgba(20,10,50,.45); color:#fff; font-size:12px; font-weight:800;
+        padding:4px 13px; letter-spacing:.06em;
+        touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+      }
+      #autoLiveBtn.on{
+        background:linear-gradient(180deg,var(--pink-hi),var(--pink)); border-color:#fff;
+        box-shadow:0 0 12px rgba(255,102,153,.8); text-shadow:0 1px 2px rgba(150,20,70,.4);
+      }
       #comboBox{
         position:absolute; left:50%; top:21%; transform:translateX(-50%); z-index:4;
         text-align:center; pointer-events:none; color:#fff; opacity:0; transition:opacity .15s;
@@ -1261,6 +1275,7 @@
             <div class="sb-title"><span id="sbSongTitle"></span><span id="cfCredits"></span><small id="sbSongInfo"></small></div>
             <span class="cf-lp">消費LP: <b id="cfLpNum">-</b></span>
             <button type="button" class="cf-infobtn goal" id="goalBtn">楽曲目標</button>
+            <button type="button" class="cf-infobtn" id="autoToggleBtn" aria-label="オートプレイのオン・オフ">オート OFF</button>
             <button class="btn" id="startBtn">ライブスタート</button>
           </div>
         </section>
@@ -1330,6 +1345,7 @@
               </div>
             </div>
             <button id="pauseBtn" aria-label="長押しで一時停止" title="長押しで一時停止">II</button>
+            <button id="autoLiveBtn" aria-label="オートプレイのオン・オフ" title="オートプレイのオン・オフ">AUTO OFF</button>
             <div id="comboBox"><div id="comboNum">0</div><div class="clabel">COMBO</div></div>
             <div id="feverBanner">FEVER TIME!</div>
             <div id="skillCutin" aria-hidden="true"><span class="sc-art"><img id="cutinImg" alt=""></span></div>
@@ -1340,6 +1356,7 @@
               <div class="ov-title">一時停止中</div>
               <div class="ov-btns">
                 <button class="btn" id="resumeBtn">つづける</button>
+                <button class="btn sub" id="pauseAutoBtn">オート OFF</button>
                 <button class="btn ghost" id="quitBtn">やめる</button>
               </div>
             </div>
@@ -1444,6 +1461,11 @@
             <h3>スキル演出</h3>
             <p>ライブ中の特技発動の見せ方です。本家と同じ2択で、「演出あり」はカットインと声、「声のみ」はカットインを出さず声だけが鳴ります。変更は次の発動からすぐ反映されます。</p>
             <div class="speed-grid" id="skillFxBtns"><button class="on" onclick="setSkillCutin(true)">演出あり（カットイン＋声）</button><button onclick="setSkillCutin(false)">声のみ（カットインなし）</button></div>
+          </div>
+          <div class="home-panel">
+            <h3>オートプレイ</h3>
+            <p>オンにすると、ライブ中にノーツを自動で取ります。自動の入力も通常のタップと同じ判定の仕組みを通るので、判定・スコア・コンボ・特技発動・ライフの増減は通常プレイと全く同じに進みます。ライブ開始前の曲選択画面でも選べて、ライブ中は画面右上の「AUTO」ボタンや一時停止画面からいつでも切り替えられます（切った瞬間から手動プレイに戻ります）。</p>
+            <div class="speed-grid" id="autoPlayBtns"><button onclick="setAutoPlay(true)">オン（自動で取る）</button><button class="on" onclick="setAutoPlay(false)">オフ（手動で遊ぶ）</button></div>
           </div>
           <div class="home-panel">
             <h3>アクセサリーロッテリー</h3>
@@ -1957,6 +1979,7 @@ var P = {
   presents:[], sideUnlocked:{}, sisOwned:{}, accOwned:{}, accLotteryCount:0,
   judgeOffsetMs:0,
   skillCutin:true,
+  autoPlay:false,
   stats:{ lives:0, livesDiff:{}, fullCombo:0, scoutNormal:0, scoutHonor:0, lessonMat:0, loginTotal:0, loginStreak:0, lastLogin:"" }
 };
 /* 初期所持：μ's 9人のSRカード（プール内でメンバー名＋SRのうち最小unitId）各1枚 */
@@ -2100,6 +2123,7 @@ function sanitizeRestoredP(){
   DIFFS.forEach(function(d){ if (d.id === P.diff) diffOk = true; });
   if (!diffOk) P.diff = "NORMAL";
   if (typeof P.skillCutin !== "boolean") P.skillCutin = true;   /* スキル演出：旧セーブは本家既定の「演出あり」 */
+  if (typeof P.autoPlay !== "boolean") P.autoPlay = false;   /* オートプレイ：旧セーブは既定のオフ */
   if (!P.best || typeof P.best !== "object" || Array.isArray(P.best)) P.best = {};
   if (!Array.isArray(P.presents)) P.presents = [];
   if (!Array.isArray(P.titles)) P.titles = [];
@@ -2693,6 +2717,7 @@ function updateCfInfo(){
     starNum.textContent = s2.diffs[ed2]; lpNum.textContent = liveLp(s2, ed2);
   }
   prefetchSongAudio(s2);   /* 選択中の外部曲はこの時点で音源の先読みを開始する */
+  renderAutoUI();   /* スタートバーのオート表示を現在の設定に合わせる */
 }
 /* 切替ボタン／矢印／スワイプ／キーの配線（DOMはこの時点で存在する） */
 var cfDragMoved = false;
@@ -2850,6 +2875,7 @@ function cfShowRanking(){
 }
 
 $("songSearch").addEventListener("input", function(){ songQuery = this.value.trim(); renderSelect(); });
+$("autoToggleBtn").addEventListener("click", function(){ setAutoPlay(!P.autoPlay); });
 $("startBtn").addEventListener("click", function(){
   /* iOS Safari 対策：タップ（ジェスチャ）の中で音源要素を一度再生し、
      その要素では後の play() が許可されるようにする。beginAudio は
@@ -4260,6 +4286,12 @@ function renderSettings(){
     fx.innerHTML = '<button class="' + (fxOn ? "on" : "") + '" onclick="setSkillCutin(true)">演出あり（カットイン＋声）</button>'
       + '<button class="' + (!fxOn ? "on" : "") + '" onclick="setSkillCutin(false)">声のみ（カットインなし）</button>';
   }
+  var ap = $("autoPlayBtns");
+  if (ap){
+    var apOn = !!P.autoPlay;
+    ap.innerHTML = '<button class="' + (apOn ? "on" : "") + '" onclick="setAutoPlay(true)">オン（自動で取る）</button>'
+      + '<button class="' + (!apOn ? "on" : "") + '" onclick="setAutoPlay(false)">オフ（手動で遊ぶ）</button>';
+  }
 }
 /* スキル演出（本家の設定項目）：true=カットイン＋声／false=声のみ。既定は本家どおり演出あり。
    変更は次の発動から即反映され、セーブデータに保持される */
@@ -4267,6 +4299,80 @@ function setSkillCutin(on){
   P.skillCutin = !!on;
   if (!P.skillCutin && typeof resetCutinDisplay === "function") resetCutinDisplay();
   renderSettings();
+  saveState();
+}
+/* ---------- オートプレイ ----------
+   オン中は、ノーツの時刻に合わせて「自動コンタクト」を通常の入力経路
+   （contactDownLane／contactUp）へ流すだけにする。判定・スコア・コンボ・
+   特技・ライフはすべて既存の pressLane → judgeOf → applyJudge の流れで
+   進み、オート専用の別計算は持たない。
+   ・押す時刻：loop の timeAnchor から「ノーツ時刻ちょうど」に当たる
+     perfTs を作って渡すので、タッチ時刻基準の判定がそのまま効き、
+     通常プレイでタイミングどおりに押した場合と同じ判定になる。
+   ・ホールド：開始時刻に押して終端時刻に離す（contactUp → releaseLane が
+     終端処理を行う）。同時押し：同じ時刻のノーツは同じフレームで
+     レーンごとに別コンタクトとして押す。
+   ・自動コンタクトのキー接頭辞は "a:"。二重経路ガード（p:/t: 間だけを
+     対象にする）とシャドウ判定（座標を持つ実タップ間だけ）の対象外で、
+     実タップの入力処理には一切干渉しない。キーボード経路（k:）と同じ扱い。
+   ・途中でオフにした瞬間、保持中の自動コンタクトはすべて離され
+     （ホールドは通常の離し処理で終わる）、その後は手動プレイに戻る。 */
+function autoPerfTs(target){
+  if (typeof timeAnchor === "undefined" || !timeAnchor.ok) return undefined;
+  return timeAnchor.perf + (target - timeAnchor.song) * 1000;
+}
+function releaseAutoContacts(){
+  if (!G || !G.autoHeld) return;
+  var keys = Object.keys(G.autoHeld);
+  G.autoHeld = {};
+  for (var i = 0; i < keys.length; i++) contactUp(keys[i]);
+}
+function autoPlayStep(t){
+  if (!G || !G.auto || G.paused || G.over) return;
+  if (!G.autoHeld) G.autoHeld = {};
+  /* 離し予約の消化：タップ系は押して少し後、ホールドは終端時刻に離す */
+  var keys = Object.keys(G.autoHeld);
+  for (var i = 0; i < keys.length; i++){
+    var h = G.autoHeld[keys[i]];
+    if (h && t >= h.releaseAt){
+      delete G.autoHeld[keys[i]];
+      contactUp(keys[i], autoPerfTs(h.releaseAt));
+    }
+  }
+  /* 押し予約：時刻が来たノーツを、その時刻ちょうどで押す。
+     オンにした時点で既に判定窓を過ぎたノーツは押さず、通常どおり流す */
+  for (var ni = 0; ni < G.notes.length; ni++){
+    var n = G.notes[ni];
+    if (n.state !== "wait" || n.autoQueued) continue;
+    if (t < n.time) continue;
+    n.autoQueued = true;
+    if (t - n.time > 0.15) continue;
+    var key = "a:" + ni;
+    G.autoHeld[key] = { releaseAt: n.long ? n.end : n.time + 0.06 };
+    contactDownLane(key, n.lane, undefined, undefined, autoPerfTs(n.time));
+  }
+}
+function renderAutoUI(){
+  var on = !!P.autoPlay;
+  var sb = $("autoToggleBtn");
+  if (sb){ sb.textContent = on ? "オート ON" : "オート OFF"; sb.classList.toggle("goal", on); }
+  var lb = $("autoLiveBtn");
+  if (lb){ lb.textContent = on ? "AUTO ON" : "AUTO OFF"; lb.classList.toggle("on", on); }
+  var pb = $("pauseAutoBtn");
+  if (pb) pb.textContent = on ? "オート ON（タップでオフ）" : "オート OFF（タップでオン）";
+  var ap = $("autoPlayBtns");
+  if (ap && typeof curView !== "undefined" && curView === "settings"){
+    ap.innerHTML = '<button class="' + (on ? "on" : "") + '" onclick="setAutoPlay(true)">オン（自動で取る）</button>'
+      + '<button class="' + (!on ? "on" : "") + '" onclick="setAutoPlay(false)">オフ（手動で遊ぶ）</button>';
+  }
+}
+function setAutoPlay(on){
+  P.autoPlay = !!on;
+  if (G && G.playing){
+    G.auto = P.autoPlay;
+    if (!G.auto) releaseAutoContacts();   /* オフにした瞬間から手動：保持中の自動入力は通常の離し処理で終わらせる */
+  }
+  renderAutoUI();
   saveState();
 }
 function setJudgeOffset(d){ P.judgeOffsetMs = Math.max(-100, Math.min(100, P.judgeOffsetMs + d)); renderSettings(); }
@@ -5534,7 +5640,8 @@ function startLive(song, diff, chartData){
     audioMode: "file",
     events: null, evIdx: 0, schedTimer: null, t0: 0, audioEl: null, playTimer: null,
     audioStarted: false, audioWaiting: !song.emb, countDone: false, loadTimer: null,
-    raf: 0, W: 0, H: 0
+    raf: 0, W: 0, H: 0,
+    auto: !!P.autoPlay, autoHeld: {}
   };
   /* ライブのチーム状態：ライフ＝編成9人の体力合計、スコア基礎＝センター特技適用後のチーム属性値 */
   G.maxLife = Math.max(1, teamHpTotal());
@@ -5559,6 +5666,7 @@ function startLive(song, diff, chartData){
   requestAnimationFrame(function(){
     layoutStage();
     updateHUD();
+    renderAutoUI();
     $("comboBox").classList.remove("show");
     stage.classList.remove("fever");
     $("countOverlay").classList.add("show");
@@ -5666,6 +5774,7 @@ function endLiveCommon(){
   if (!G) return;
   lastLiveEndAt = Date.now();
   G.playing = false; cancelAnimationFrame(G.raf); stopAudio();
+  if (G.autoHeld) G.autoHeld = {};
   stopSkillVoice();
   stopResultVoice();
   clearLiveBg();
@@ -5966,6 +6075,7 @@ stage.addEventListener("touchstart", function(e){
   for (var i = 0; i < e.changedTouches.length; i++){
     var t = e.changedTouches[i];
     if (t.target && t.target.closest && t.target.closest("#pauseBtn") && laneFromPoint(t.clientX, t.clientY) < 0) continue;
+    if (t.target && t.target.closest && t.target.closest("#autoLiveBtn")) continue;
     contactDown("t:" + t.identifier, t.clientX, t.clientY, e.timeStamp);
   }
 }, { passive: false });
@@ -6010,6 +6120,7 @@ function loop(){
   var t = songTime();
   timeAnchor.perf = performance.now(); timeAnchor.song = t; timeAnchor.ok = true;
   skillTimeTriggers(t);
+  autoPlayStep(t);   /* オートプレイ：通常の入力経路へ自動コンタクトを流す（判定は pressLane 側） */
   // 見逃し判定
   for (var i = 0; i < G.notes.length; i++){
     var n = G.notes[i];
@@ -6381,6 +6492,12 @@ $("pauseBtn").addEventListener("pointerdown", function(e){
 });
 $("pauseBtn").addEventListener("click", function(e){ e.preventDefault(); e.stopPropagation(); });
 $("pauseBtn").addEventListener("contextmenu", function(e){ e.preventDefault(); });
+/* ライブ中のオート切替ボタン：ステージの入力ハンドラへ伝播させず、
+   ボタン自身の click だけで切り替える（ポーズボタンの配線と同じ流儀） */
+$("autoLiveBtn").addEventListener("pointerdown", function(e){ e.preventDefault(); e.stopPropagation(); });
+$("autoLiveBtn").addEventListener("click", function(e){ e.preventDefault(); e.stopPropagation(); setAutoPlay(!P.autoPlay); });
+$("autoLiveBtn").addEventListener("contextmenu", function(e){ e.preventDefault(); });
+$("pauseAutoBtn").addEventListener("click", function(){ setAutoPlay(!P.autoPlay); });
 $("resumeBtn").addEventListener("click", function(){
   if (!G) return;
   G.paused = false;
