@@ -521,47 +521,47 @@
         text-shadow:0 3px 0 #e83e6e, 0 6px 22px rgba(0,0,0,.5); opacity:0; pointer-events:none; white-space:nowrap;
       }
       #feverBanner.pop{ animation:feverPop 1.1s ease-out forwards; }
-      /* 特技発動カットイン（本家 live_cut_in 風：発動部員の立ち絵が画面左から
-         スライドインし、帯の上に名前と特技名を添える。重なり順は本家どおり
-         ステージ背景 → カットイン（z-index:0）→ ノーツ（#cv の z-index:1）→
-         レーンアイコン（z-index:3）→ コンボ/HUD で、カットインはノーツと
+      /* 特技発動カットイン（本家方式：発動部員の切り抜き立ち絵が画面中央に
+         大きくフェードで出るだけ。枠・帯・ライン・タグ・名前・特技名は出ない。
+         重なり順は本家どおり ステージ背景 → カットイン絵（z-index:0）→
+         ノーツ（#cv の z-index:1）→ 効果テキスト（z-index:2）→
+         レーンアイコン（z-index:3）→ コンボ/HUD で、カットイン絵はノーツと
          ボタンの裏側だけに出る。pointer-events:none のため入力も覆わない。
-         DOM は1つだけ使い回し、発動時は中身の差し替えのみ。アニメーションは
-         JS の WAAPI で transform / opacity のみ。
-         帯・タグのアクセント色はレアリティ別：N=緑／R=青／SR=ピンク／SSR=金／UR=紫） */
+         DOM は1つだけ使い回し、発動時は画像の差し替えのみ。アニメーションは
+         JS の WAAPI で opacity のみ（フェードイン約250ms→ピーク約0.9、
+         終了時に約300msでフェードアウト。横スライド・拡大縮小はしない） */
       #skillCutin{
-        position:absolute; left:0; right:0; top:50%; height:68%; z-index:0; pointer-events:none;
-        transform:translateY(-50%); visibility:hidden;
-        color:#fff; --rar:#ffb62e;
-      }
-      #skillCutin .sc-band{
-        position:absolute; left:0; right:0; top:50%; height:44%;
-        transform:translateY(-50%); opacity:0;
-        background:linear-gradient(90deg, rgba(24,12,54,.85), rgba(90,20,70,.55) 55%, rgba(90,20,70,.08));
-        border-top:3px solid var(--rar); border-bottom:3px solid var(--rar);
+        position:absolute; inset:0; z-index:0; pointer-events:none;
+        visibility:hidden; overflow:hidden;
       }
       #skillCutin .sc-art{
-        position:absolute; left:1.5%; bottom:0; height:122%;
-        display:flex; align-items:flex-end; opacity:0;
+        position:absolute; left:50%; bottom:0; height:110%;
+        transform:translateX(-50%); opacity:0;
+        display:flex; align-items:flex-end; justify-content:center;
       }
       #skillCutin .sc-art img{
-        height:100%; width:auto; max-width:46vw; object-fit:contain; display:block;
+        height:100%; width:auto; max-width:92vw; object-fit:contain; display:block;
       }
-      #skillCutin .sc-plate{
-        position:absolute; left:34%; right:12px; top:50%; transform:translateY(-50%);
-        display:flex; flex-direction:column; gap:3px; opacity:0;
+      /* スキル効果テキスト（本家表記：ステージ上から約58％の中央に、明るい緑の
+         太字丸ゴシック＋白い縁取り、左に白地に緑の♪の小さな円形アイコン。
+         カットイン絵とノーツより手前、レーンアイコンより裏の層（z-index:2）に
+         置くため #skillCutin の外の別要素にする。フェードはカットインと同時） */
+      #skillFxText{
+        position:absolute; left:50%; top:58%; transform:translate(-50%,-50%);
+        z-index:2; pointer-events:none; visibility:hidden; opacity:0;
+        display:flex; align-items:center; gap:8px; white-space:nowrap;
+        font-family:"Hiragino Maru Gothic ProN","Hiragino Maru Gothic Pro","M PLUS Rounded 1c",sans-serif;
+        font-size:clamp(22px, 3.6vw, 34px); font-weight:800; color:#3ae374;
+        -webkit-text-stroke:5px #fff; paint-order:stroke fill;
+        text-shadow:0 2px 0 rgba(255,255,255,.9), 0 3px 10px rgba(0,60,20,.35);
       }
-      #skillCutin .sc-tag{
-        align-self:flex-start; font-size:11px; font-weight:800; letter-spacing:.18em;
-        background:var(--rar); color:#2a1030; border-radius:999px; padding:2px 10px;
+      #skillFxText .fx-icon{
+        flex:0 0 auto; width:1.15em; height:1.15em; border-radius:50%;
+        background:#fff; color:#3ae374; -webkit-text-stroke:0; text-shadow:none;
+        display:flex; align-items:center; justify-content:center;
+        font-size:.72em; line-height:1; box-shadow:0 2px 6px rgba(0,60,20,.3);
       }
-      #skillCutin .sc-name{ font-size:14px; font-weight:800; color:#ffd94d; text-shadow:0 1px 4px rgba(0,0,0,.65); }
-      #skillCutin .sc-skill{ font-size:clamp(26px, 4.2vw, 38px); font-weight:800; line-height:1.25; text-shadow:0 2px 0 rgba(120,10,60,.55), 0 3px 10px rgba(0,0,0,.55); }
-      #skillCutin[data-rar="N"]{ --rar:#9ccc65; }
-      #skillCutin[data-rar="R"]{ --rar:#35a2ff; }
-      #skillCutin[data-rar="SR"]{ --rar:#ff5e8a; }
-      #skillCutin[data-rar="SSR"]{ --rar:#ffb62e; }
-      #skillCutin[data-rar="UR"]{ --rar:#c77dff; }
+      #skillFxText ruby rt{ font-size:.42em; font-weight:800; letter-spacing:.1em; }
       @keyframes feverPop{ 0%{ opacity:0; transform:translate(-50%,-50%) scale(.6);} 18%{ opacity:1; transform:translate(-50%,-50%) scale(1.12);} 30%{ transform:translate(-50%,-50%) scale(1);} 75%{ opacity:1;} 100%{ opacity:0; transform:translate(-50%,-56%) scale(1);} }
       #countOverlay, #pauseOverlay, #failOverlay{
         position:absolute; inset:0; z-index:9; display:none; align-items:center; justify-content:center; flex-direction:column; gap:14px;
@@ -1030,7 +1030,8 @@
             <button id="pauseBtn" aria-label="長押しで一時停止" title="長押しで一時停止">II</button>
             <div id="comboBox"><div id="comboNum">0</div><div class="clabel">COMBO</div></div>
             <div id="feverBanner">FEVER TIME!</div>
-            <div id="skillCutin" aria-hidden="true"><span class="sc-band"></span><span class="sc-art"><img id="cutinImg" alt=""></span><span class="sc-plate"><span class="sc-tag">特技発動！</span><span class="sc-name" id="cutinName"></span><span class="sc-skill" id="cutinSkill"></span></span></div>
+            <div id="skillCutin" aria-hidden="true"><span class="sc-art"><img id="cutinImg" alt=""></span></div>
+            <div id="skillFxText" aria-hidden="true"><span class="fx-icon">♪</span><span id="skillFxLabel"></span></div>
             <div id="countOverlay"><img id="countJacket" alt=""><div id="countNum">3</div><div id="countSong" style="font-weight:800"></div></div>
             <div id="pauseOverlay">
               <div class="ov-title">一時停止中</div>
@@ -4069,11 +4070,13 @@ function cutinImgFb(el){
   if (fb2 && !el._cf3){ el._cf3 = 1; el.src = fb2; return; }
   if (!el._cf4){ el._cf4 = 1; el.src = el.getAttribute("data-ph") || PH_FACE; }
 }
-/* ---------- 特技発動カットイン（本家 live_cut_in 風） ----------
-   DOM は最初から1つだけ置いてあり（#skillCutin）、発動時は画像・名前・特技名の
+/* ---------- 特技発動カットイン（本家方式） ----------
+   DOM は最初から1つだけ置いてあり（#skillCutin）、発動時は画像の
    差し替えのみ。innerHTML 再構築・強制リフロー・その場読み込みはしない。
    立ち絵はライブ開始時に先読み＋decode まで済ませる。アニメーションは
-   transform / opacity のみ（WAAPI）。表示の直列化は cutinState（下記）が担う */
+   opacity のみ（WAAPI：フェードイン／アウト）。枠・帯・ライン・タグ・
+   名前・特技名は出さず、中央に効果テキスト（#skillFxText）だけを添える。
+   表示の直列化は cutinState（下記）が担う */
 var cutinImgReady = {};   /* card.key -> 読み込み・復号まで済んだ立ち絵URL */
 var _cutinRefs = null;
 function cutinRefs(){
@@ -4082,14 +4085,19 @@ function cutinRefs(){
   if (!root) return null;
   _cutinRefs = {
     root: root,
-    band: root.querySelector(".sc-band"),
     art: root.querySelector(".sc-art"),
     img: $("cutinImg"),
-    plate: root.querySelector(".sc-plate"),
-    name: $("cutinName"),
-    skill: $("cutinSkill")
+    fx: $("skillFxText"),
+    fxLabel: $("skillFxLabel")
   };
   return _cutinRefs;
+}
+/* 効果テキスト（本家表記）：効果タイプ（et）で出し分ける。
+   et 9＝回復、et 4／5＝判定強化、それ以外はスコア系として出す */
+function skillFxTextFor(et){
+  if (et === 9) return "体力回復！";
+  if (et === 4 || et === 5) return "判定強化！";
+  return '<ruby>score<rt>スコア</rt></ruby>アップ！';
 }
 /* カットインの立ち絵：本家どおり切り抜き（透過）の navi 立ち絵だけを使う
    （覚醒済みで r があれば r、なければ n）。navi 立ち絵が無い部員は画像を
@@ -4148,7 +4156,7 @@ var CUTIN_MIN_MS = 900;
 var CUTIN_SHOW_MS = 1600;
 var cutinState = { showing:false, key:null, startedAt:0, pending:null, switchTimer:0, g:null };
 function skillCutinOn(){ return typeof P === "undefined" || P.skillCutin !== false; }
-function showSkillCutin(card){
+function showSkillCutin(card, et){
   var c = cutinRefs();
   if (!c || !card) return;
   cutinState.showing = true;
@@ -4157,40 +4165,26 @@ function showSkillCutin(card){
   cutinState.g = G;
   if (cutinState.switchTimer){ clearTimeout(cutinState.switchTimer); cutinState.switchTimer = 0; }
   var url = cutinImgReady[card.key] || cutinImgUrl(card);
-  /* 立ち絵が無い部員は画像を出さず、名前と特技名だけにする（四角い画像は出さない） */
+  /* 立ち絵が無い部員は画像を出さず、効果テキストだけ出す（四角い画像は出さない） */
   if (url){
     c.art.style.display = "";
     if (c.img.getAttribute("src") !== url) c.img.src = url;
   } else {
     c.art.style.display = "none";
   }
-  c.name.textContent = card.name;
-  c.skill.textContent = "「" + card.skill + "」";
-  c.root.setAttribute("data-rar", card.rarity || "");
+  c.fxLabel.innerHTML = skillFxTextFor(et);
   cutinCancelAnims();
   c.root.style.visibility = "visible";
-  /* レアリティ別の開始アニメーション（本家 cut_in_r_start / sr / ssr / ur 相当：
-     高レアほど長く、SSR・UR はわずかに拡大しながら入る） */
-  var rar = card.rarity || "";
-  var dur = rar === "UR" ? 340 : (rar === "SSR" ? 300 : (rar === "SR" ? 260 : 220));
+  c.fx.style.visibility = "visible";
+  /* 本家方式：フェードのみ（横スライド・拡大縮小はしない）。
+     約250msでフェードインし、立ち絵のピーク不透明度は約0.9。
+     効果テキストも同じタイミングでフェードイン／アウトする */
   var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  if (reduced){
-    [c.band, c.art, c.plate].forEach(function(elm){
-      cutinAnims.push(elm.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, fill: "both" }));
-    });
-  } else {
-    var grow = (rar === "SSR" || rar === "UR");
-    cutinAnims.push(c.band.animate(
-      [{ transform: "translate(-34px,-50%)", opacity: 0 }, { transform: "translate(0,-50%)", opacity: 1 }],
-      { duration: dur, easing: "ease-out", fill: "both" }));
-    cutinAnims.push(c.art.animate(
-      grow ? [{ transform: "translateX(-52px) scale(.94)", opacity: 0 }, { transform: "translateX(0) scale(1)", opacity: 1 }]
-           : [{ transform: "translateX(-52px)", opacity: 0 }, { transform: "translateX(0)", opacity: 1 }],
-      { duration: dur, easing: "cubic-bezier(.2,.8,.25,1)", fill: "both" }));
-    cutinAnims.push(c.plate.animate(
-      [{ transform: "translate(26px,-50%)", opacity: 0 }, { transform: "translate(0,-50%)", opacity: 1 }],
-      { duration: dur, delay: 40, easing: "ease-out", fill: "both" }));
+  var fadeMs = reduced ? 120 : 250;
+  if (url){
+    cutinAnims.push(c.art.animate([{ opacity: 0 }, { opacity: 0.9 }], { duration: fadeMs, easing: "ease-out", fill: "both" }));
   }
+  cutinAnims.push(c.fx.animate([{ opacity: 0 }, { opacity: 1 }], { duration: fadeMs, easing: "ease-out", fill: "both" }));
   if (cutinTimer) clearTimeout(cutinTimer);
   cutinTimer = setTimeout(cutinDisplayEnd, CUTIN_SHOW_MS);
 }
@@ -4199,8 +4193,8 @@ function cutinDisplayEnd(){
   cutinTimer = null;
   var st = cutinState;
   if (st.pending && st.g === G){
-    var c = st.pending; st.pending = null;
-    showSkillCutin(c);
+    var p = st.pending; st.pending = null;
+    showSkillCutin(p.card, p.et);
     return;
   }
   st.showing = false; st.key = null; st.pending = null;
@@ -4215,8 +4209,8 @@ function scheduleCutinSwitch(){
   st.switchTimer = setTimeout(function(){
     st.switchTimer = 0;
     if (!st.showing || !st.pending || st.g !== G) return;
-    var c = st.pending; st.pending = null;
-    showSkillCutin(c);
+    var p = st.pending; st.pending = null;
+    showSkillCutin(p.card, p.et);
   }, wait);
 }
 /* 設定で「声のみ」に切り替えた時など：表示中・保留中・予約中のカットインをその場で畳む */
@@ -4226,19 +4220,36 @@ function resetCutinDisplay(){
   if (st.switchTimer){ clearTimeout(st.switchTimer); st.switchTimer = 0; }
   if (cutinTimer){ clearTimeout(cutinTimer); cutinTimer = null; }
   if (typeof _cutinQueue !== "undefined"){
-    _cutinQueue.card = null;
+    _cutinQueue.card = null; _cutinQueue.et = null;
     if (_cutinQueue.raf){ cancelAnimationFrame(_cutinQueue.raf); _cutinQueue.raf = 0; }
   }
   cutinCancelAnims();
   var c = cutinRefs();
-  if (c) c.root.style.visibility = "hidden";
+  if (c){
+    c.root.style.visibility = "hidden";
+    if (c.fx) c.fx.style.visibility = "hidden";
+  }
 }
 function hideSkillCutin(){
   var c = cutinRefs();
   if (!c) return;
-  var a = c.root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: "both" });
-  cutinAnims.push(a);
-  a.onfinish = function(){ c.root.style.visibility = "hidden"; try { a.cancel(); } catch(e){} };
+  /* 本家方式：最後は約300msかけてフェードアウトする（立ち絵・効果テキストとも） */
+  var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var outMs = reduced ? 120 : 300;
+  var targets = [c.fx];
+  if (c.art.style.display !== "none") targets.push(c.art);
+  var done = 0;
+  targets.forEach(function(elm){
+    var a = elm.animate([{ opacity: 0 }], { duration: outMs, fill: "both" });
+    cutinAnims.push(a);
+    a.onfinish = function(){
+      try { a.cancel(); } catch(e){}
+      if (++done >= targets.length){
+        c.root.style.visibility = "hidden";
+        c.fx.style.visibility = "hidden";
+      }
+    };
+  });
 }
 
 /* ---------- ライブ背景（本家：曲×難易度で決まる実背景画像） ----------
@@ -4291,23 +4302,23 @@ function applySkillEffect(et, row, slot){
    設定が「声のみ」の時はカットインを一切出さない。
    スキルの効果・ログ・スコアは skillRoll 内で従来どおり即時に適用され、
    スキルボイスも表示とは切り離して skillRoll 側で発動ごとに鳴らす */
-var _cutinQueue = { card: null, raf: 0, g: null };
-function queueSkillCutin(card){
+var _cutinQueue = { card: null, et: null, raf: 0, g: null };
+function queueSkillCutin(card, et){
   if (!card) return;
   if (!skillCutinOn()) return;
   var st = cutinState;
   if (st.showing && st.g === G){
     if (st.key === card.key) return;
-    st.pending = card;
+    st.pending = { card: card, et: et };
     scheduleCutinSwitch();
     return;
   }
-  _cutinQueue.card = card; _cutinQueue.g = G;
+  _cutinQueue.card = card; _cutinQueue.et = et; _cutinQueue.g = G;
   if (_cutinQueue.raf) return;
   _cutinQueue.raf = requestAnimationFrame(function(){
     _cutinQueue.raf = 0;
-    var c = _cutinQueue.card; _cutinQueue.card = null;
-    if (c && _cutinQueue.g === G && (!cutinState.showing || cutinState.g !== G)) showSkillCutin(c);
+    var c = _cutinQueue.card, e = _cutinQueue.et; _cutinQueue.card = null; _cutinQueue.et = null;
+    if (c && _cutinQueue.g === G && (!cutinState.showing || cutinState.g !== G)) showSkillCutin(c, e);
   });
 }
 function skillRoll(m){
@@ -4323,7 +4334,8 @@ function skillRoll(m){
   if (m.et !== 2100) G.lastSkill = { et: m.et, row: row, slot: m.slot };
   G.skillLog.push({ slot: m.slot, name: m.card.name, skill: m.card.skill, et: m.et, ev: row[0], lv: lvIdx + 1 });
   playSkillVoice(m.card);   /* 声は表示と切り離し、発動ごとに鳴らす（表示が保留・省略されても鳴る） */
-  queueSkillCutin(m.card);
+  /* 効果テキスト用に効果タイプも渡す（リピート et 2100 は繰り返した元のスキルの効果で出す） */
+  queueSkillCutin(m.card, m.et === 2100 ? (G.lastSkill ? G.lastSkill.et : m.et) : m.et);
   updateHUD();
 }
 /* 1ノーツの判定後に呼ぶ：ノーツ数・コンボ・スコア・PERFECT数 条件の発動判定 */
