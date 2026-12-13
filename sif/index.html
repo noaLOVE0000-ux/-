@@ -6566,7 +6566,7 @@ function startLive(song, diff, chartData){
     texts: [], parts: [], rings: [],
     audioMode: "file",
     events: null, evIdx: 0, schedTimer: null, t0: 0, audioEl: null, playTimer: null,
-    audioStarted: false, audioWaiting: !song.emb, countDone: false, loadTimer: null,
+    audioStarted: false, audioWaiting: !song.emb, countDone: false, loadTimer: null, _wdClear: null,
     raf: 0, W: 0, H: 0,
     auto: !!P.autoPlay, autoHeld: {}
   };
@@ -6633,14 +6633,64 @@ function beginAudio(song){
     if (a.muted) a.muted = false;
     G.audioEl = a;
     if (song.emb){
+      var g = G;
+      /* 開始ウォッチドッグ（内蔵曲）：play() が error イベントを伴わずに
+         失敗する「無言の失敗」では、従来は検出も再試行も無く画面が固まった。
+         予定された play() の発行タイミング（+1450ms）で監視を始め、約600ms
+         ごとに currentTime の進行で開始を確定する。未確定なら play() を
+         2回まで再試行し、それでも進まなければ src を入れ直して load() して
+         から再生し直す。読み直し後も進まなければ失敗退出する。
+         ポーズ中は回数を数えず、ポーズを邪魔しない。 */
+      var wdTimer = null, wdRetries = 0, wdReloaded = false, wdPostReload = 0, wdDone = false;
+      function wdClear(){ if (wdTimer){ clearInterval(wdTimer); wdTimer = null; } if (g._wdClear === wdClear) g._wdClear = null; }
+      function wdConfirm(){ if (wdDone) return; wdDone = true; wdClear(); }
+      function wdPlay(){ try { var p = a.play(); if (p && p.catch) p.catch(function(){}); } catch(e){} }
+      function wdFail(){
+        if (wdDone || G !== g || g.over) return;
+        wdDone = true; wdClear();
+        endLiveCommon(); G = null;
+        toast("音源を読み込めませんでした（外部の置き場に接続できません）");
+        show("select");
+      }
+      function wdTick(){
+        if (wdDone) return;
+        if (G !== g || g.over){ wdClear(); return; }   /* 終わった／差し替わったライブには触れない */
+        if (a.currentTime > 0.05){ wdConfirm(); return; }
+        if (g.paused) return;                          /* ポーズ中は数えない・邪魔しない */
+        if (wdRetries < 2){ wdRetries++; wdPlay(); return; }
+        if (!wdReloaded){
+          wdReloaded = true; wdPostReload = 0;
+          try { a.src = song.audioUrl; a.load(); } catch(e){}
+          wdPlay();
+          return;
+        }
+        wdPostReload++;
+        if (wdPostReload >= 2) wdFail();               /* 開始試行から合計およそ3秒で最終確認 */
+      }
+      function wdStart(){
+        if (wdTimer || wdDone) return;
+        g._wdClear = wdClear;
+        wdTimer = setInterval(wdTick, 600);
+      }
+      a.addEventListener("playing", function(){
+        if (G !== g || g.over) return;
+        var cs = a.currentSrc || a.src || "";
+        if (!cs || cs.indexOf("data:") === 0) return;   /* アンロック用無音WAVの遅延 playing では確定しない */
+        if (!a.paused) wdConfirm();
+      });
       a.addEventListener("error", function(){
         if (!G || G.over) return;
+        wdClear();
         endLiveCommon(); G = null;
         toast("音源を読み込めませんでした（外部の置き場に接続できません）");
         show("select");
       });
       a.src = song.audioUrl; a.preload = "auto";
-      G.playTimer = setTimeout(function(){ a.play().catch(function(){}); }, 1450);
+      G.playTimer = setTimeout(function(){
+        if (G !== g || g.over) return;
+        wdPlay();
+        wdStart();   /* 発行前の未再生を失敗と数えないよう、監視は play() 発行と同時に開始する */
+      }, 1450);
       return;
     }
     /* 外部曲：src には最初からストリーミングURLを入れず、先読みキャッシュが
@@ -6654,9 +6704,72 @@ function beginAudio(song){
     var srcAssigned = false;
     var attempt = 0;           /* 0=初回 / 1=ストリーミング再試行 / 2=Blob取り直し再試行 */
     var gaveUp = false;
+    /* 開始ウォッチドッグ（外部曲）：error イベント側の段階的リトライ（v72）は
+       そのままに、error を伴わない play() の「無言の失敗」をこちらで扱う。
+       startWith が play() を試みた時点から約600msごとに currentTime の進行で
+       開始を確定し、未確定なら play() を2回まで再試行、それでも進まなければ
+       音源を読み直す（Blob再生中ならストリーミングへ切替、ストリーミング中
+       なら先読みキャッシュを取り直して新しい Blob へ）。読み直し後も進ま
+       なければ failFinal で退出し、固まったライブ画面を残さない。
+       ポーズ中は回数を数えず、ポーズを邪魔しない。 */
+    var wdTimer = null, wdRetries = 0, wdReloaded = false, wdReloadPending = false, wdPostReload = 0, wdDone = false;
+    function wdClear(){ if (wdTimer){ clearInterval(wdTimer); wdTimer = null; } if (g._wdClear === wdClear) g._wdClear = null; }
+    function wdConfirm(){ if (wdDone) return; wdDone = true; wdClear(); }
+    function wdPlay(){ try { var p = a.play(); if (p && p.catch) p.catch(function(){}); } catch(e){} }
+    function wdFail(){
+      if (wdDone) return;
+      wdDone = true; wdClear();
+      failFinal();
+    }
+    function wdReload(){
+      wdReloaded = true; wdPostReload = 0;
+      var cur = a.currentSrc || a.src || "";
+      if (cur.indexOf("blob:") === 0){ startWith(song.audioUrl); return; }   /* Blob → ストリーミングへ切替 */
+      /* ストリーミング中：先読みキャッシュの該当エントリを無効化して新しい Blob を取り直す */
+      wdReloadPending = true;
+      var old = audioBlobCache[song.file];
+      if (old && old.url){ try { URL.revokeObjectURL(old.url); } catch(e){} }
+      delete audioBlobCache[song.file];
+      var oi = audioBlobOrder.indexOf(song.file);
+      if (oi >= 0) audioBlobOrder.splice(oi, 1);
+      prefetchSongAudio(song);
+      var t0 = Date.now();
+      var waitB = function(){
+        if (G !== g || g.over || wdDone || gaveUp) return;
+        var e2 = audioBlobCache[song.file];
+        if (e2 && e2.state === "ready" && e2.url){ wdReloadPending = false; startWith(e2.url); return; }
+        if (e2 && e2.state === "failed"){ wdFail(); return; }
+        if (Date.now() - t0 > 8000){ wdFail(); return; }
+        setTimeout(waitB, 250);
+      };
+      waitB();
+    }
+    function wdTick(){
+      if (wdDone || gaveUp) return;
+      if (G !== g || g.over){ wdClear(); return; }   /* 終わった／差し替わったライブには触れない */
+      if (a.currentTime > 0.05){ wdConfirm(); return; }
+      if (g.paused) return;                          /* ポーズ中は数えない・邪魔しない */
+      if (wdReloadPending) return;                   /* Blob取り直しの完了待ちは waitB 側が扱う */
+      if (wdRetries < 2){ wdRetries++; wdPlay(); return; }
+      if (!wdReloaded){ wdReload(); return; }
+      wdPostReload++;
+      if (wdPostReload >= 2) wdFail();               /* 開始試行から合計およそ3秒で最終確認 */
+    }
+    function wdStart(){
+      if (wdTimer || wdDone) return;
+      g._wdClear = wdClear;
+      wdTimer = setInterval(wdTick, 600);
+    }
+    a.addEventListener("playing", function(){
+      if (G !== g || g.over || gaveUp) return;
+      var cs = a.currentSrc || a.src || "";
+      if (!cs || cs.indexOf("data:") === 0) return;   /* アンロック用無音WAVの遅延 playing では確定しない */
+      if (!a.paused) wdConfirm();
+    });
     function failFinal(){
       if (gaveUp || G !== g || g.over) return;
       gaveUp = true;
+      wdClear();
       endLiveCommon(); G = null;
       toast("音源を読み込めませんでした（外部の置き場に接続できません）");
       show("select");
@@ -6667,6 +6780,7 @@ function beginAudio(song){
       a.src = src;
       g.audioStarted = true; g.audioWaiting = false;
       if (!g.paused) a.play().catch(function(){});
+      wdStart();
       if (g.countDone) $("countOverlay").classList.remove("show");
     }
     function refetchBlob(){
@@ -6749,6 +6863,7 @@ function songTimeAt(perfTs){
 }
 function stopAudio(){
   if (!G) return;
+  if (G._wdClear){ try { G._wdClear(); } catch (e) {} G._wdClear = null; }   /* 開始ウォッチドッグを必ず解除する */
   if (G.schedTimer) clearInterval(G.schedTimer);
   if (G.playTimer) clearTimeout(G.playTimer);
   if (G.loadTimer) clearTimeout(G.loadTimer);
