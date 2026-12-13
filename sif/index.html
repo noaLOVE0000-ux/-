@@ -859,9 +859,9 @@
         /* 背の低い画面では、おすすめ全曲がパネル内に収まってそのままタップできる
            よう、2カラムの小型表示にする（1カラムの縦スクロールだと回転表示の
            フォン幅で下の曲に届かないため）。ジャケットは正方形のままにする */
-        #view-home #recList{ display:grid; grid-template-columns:1fr 1fr; gap:4px; overflow-x:hidden; overflow-y:auto; align-content:start; }
-        #view-home .rec-song{ min-height:46px; padding:3px 5px; font-size:11px; gap:6px; min-width:0; flex:0 0 auto; }
-        #view-home .rec-song .mini-jacket{ width:36px; height:36px; min-width:36px; min-height:36px; flex:0 0 36px; font-size:13px; border-radius:8px; }
+        #view-home #recList{ display:grid; grid-template-columns:repeat(3,1fr); gap:3px; overflow-x:hidden; overflow-y:auto; align-content:start; }
+        #view-home .rec-song{ min-height:36px; padding:2px 4px; font-size:11px; gap:5px; min-width:0; flex:0 0 auto; }
+        #view-home .rec-song .mini-jacket{ width:28px; height:28px; min-width:28px; min-height:28px; flex:0 0 28px; font-size:12px; border-radius:7px; }
         #view-home .rec-song > span:nth-child(2){ display:block; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         #view-home .rec-song > span:nth-child(3){ display:none; }
         /* 立ち絵は舞台中央に置く。吹き出しは左上に寄せ、立ち絵の頭部と
@@ -888,9 +888,9 @@
       /* 回転表示でも、おすすめ全曲がパネル内に収まってそのままタップできる
          2カラムの小型表示にする（1カラムの縦スクロールだとフォン幅で
          下の曲が画面外に切れて届かないため）。ジャケットは正方形のまま */
-      #app.rot #view-home #recList{ display:grid; grid-template-columns:1fr 1fr; gap:4px; overflow-x:hidden; overflow-y:auto; align-content:start; }
-      #app.rot #view-home .rec-song{ min-height:46px; padding:3px 5px; font-size:11px; gap:6px; min-width:0; flex:0 0 auto; align-items:center; }
-      #app.rot #view-home .rec-song .mini-jacket{ width:36px; height:36px; min-width:36px; min-height:36px; flex:0 0 36px; font-size:13px; border-radius:8px; }
+      #app.rot #view-home #recList{ display:grid; grid-template-columns:repeat(3,1fr); gap:3px; overflow-x:hidden; overflow-y:auto; align-content:start; }
+      #app.rot #view-home .rec-song{ min-height:36px; padding:2px 4px; font-size:11px; gap:5px; min-width:0; flex:0 0 auto; align-items:center; }
+      #app.rot #view-home .rec-song .mini-jacket{ width:28px; height:28px; min-width:28px; min-height:28px; flex:0 0 28px; font-size:12px; border-radius:7px; }
       /* 回転表示ではBPM（3番目のspan）を出さず、その分の幅を曲名に回す。
          曲名は省略記号で切らず最大2行まで折り返す。行は上揃えにし、折り返した
          2行ともリストの見える範囲（スクロールしなくても読める位置）に収める */
@@ -2580,13 +2580,16 @@ function renderSelect(){
     track.appendChild(b);
   });
   $("cfEmpty").style.display = cfList.length ? "none" : "";
-  layoutCf();
+  /* 情報バーを先に出してから寸法を測る。逆だとバー表示前の背の高い
+     ステージで測ったジャケット寸法が残り、バー出現後に上下が切れる */
   updateCfInfo();
+  layoutCf();
+  requestAnimationFrame(function(){ layoutCf(); });
 }
 function layoutCf(){
   var wrap = $("coverflow"); if (!wrap) return;
   var cw = wrap.clientWidth || 600, ch = wrap.clientHeight || 200;
-  var S = Math.max(110, Math.min(ch * 0.94, cw * 0.36, 340));
+  var S = Math.max(110, Math.min(ch * 0.97, cw * 0.52, 430));
   cfSlideSize = S;
   var track = $("cfTrack"); if (!track) return;
   for (var k = 0; k < track.children.length; k++){
@@ -2618,8 +2621,8 @@ function cfSetIndex(pos){
   cfPos = pos;
   P.selSong = cfList[pos];
   cfDragPx = 0;
-  layoutCf();
   updateCfInfo();
+  layoutCf();
   if (typeof saveSoon === "function") saveSoon();
 }
 function updateCfInfo(){
