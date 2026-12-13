@@ -369,7 +369,11 @@
       .mat-chip{
         border:2px solid var(--card-line); background:var(--card); color:var(--ink);
         border-radius:12px; font-weight:700; font-size:11px; padding:6px 9px; min-height:40px; line-height:1.45; text-align:left;
+        display:flex; align-items:center; gap:8px;
       }
+      .mat-face{ width:44px; height:44px; border-radius:10px; overflow:hidden; display:block; flex:0 0 auto; background:rgba(120,110,180,.15); }
+      .mat-face img{ width:100%; height:100%; object-fit:cover; display:block; }
+      .mat-chip .mat-txt{ display:block; }
       .mat-chip b{ color:var(--pink-d); }
 
       .member-slot.sel{ border-color:var(--pink); }
@@ -378,10 +382,10 @@
       /* 部員一覧：グリッドの容器だけが枠内スクロールする */
       /* 部員一覧：スクロール容器(#memberList)自体をグリッドにし、セルをその直接の子にする
          （#songList／#epList と同じ形。ラッパーを挟むとセルが容器の枠外扱いになりやすい） */
-      #memberList{ display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; align-content:start; max-width:900px; width:100%; margin:0 auto; flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+      #memberList{ display:grid; grid-auto-rows:min-content; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; align-content:start; max-width:900px; width:100%; margin:0 auto; flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
       #memberList .member-grid{ display:contents; }
       #memberList > p{ grid-column:1 / -1; }
-      .member-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; max-width:900px; margin:0 auto; }
+      .member-grid{ display:grid; grid-auto-rows:min-content; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; max-width:900px; margin:0 auto; }
       .member-cell{ background:var(--card); border:2px solid var(--card-line); border-radius:14px; padding:8px 6px; text-align:center; color:var(--ink); box-shadow:var(--shadow); display:flex; flex-direction:column; align-items:center; gap:3px; }
       .member-cell .mface{ width:64px; height:64px; border-radius:12px; overflow:hidden; display:block; background:rgba(120,110,180,.15); }
       .member-cell .mface img{ width:100%; height:100%; object-fit:cover; display:block; }
@@ -2485,7 +2489,7 @@ function openCard(key){
             var cntM = P.ownedCards[mc.key] || 0;
             var useM = protectedCount(mc.key);
             var ownM = '所持×' + cntM + (useM > 0 ? '（うち編成で使用中×' + useM + '）' : '');
-            return '<button class="mat-chip" onclick="tryLesson(\'' + card.key + '\',\'' + mc.key + '\')">' + mnm + ' ' + mc.rarity + ' Lv.' + cardState(mc.key).lv + '<br><b>+' + lessonGain(card, mc) + ' EXP</b><br><small>' + ownM + '</small></button>';
+            return '<button class="mat-chip" onclick="tryLesson(\'' + card.key + '\',\'' + mc.key + '\')"><span class="mat-face">' + faceImgHTML(mc) + '</span><span class="mat-txt">' + mnm + ' ' + mc.rarity + ' Lv.' + cardState(mc.key).lv + '<br><b>+' + lessonGain(card, mc) + ' EXP</b><br><small>' + ownM + '</small></span></button>';
           }).join("") + '</div>'
         : '<p style="font-weight:700;color:var(--ink-soft)">使える素材がありません（勧誘でカードを増やそう）</p>';
     }
@@ -2631,7 +2635,7 @@ function tryLesson(tKey, mKey){
   if (!reasons.length){ doLesson(tKey, mKey); return; }
   pendingLesson = { t: tKey, m: mKey };
   $("lessonConfirmBody").innerHTML =
-    '<div class="cm-head"><span class="cm-name">' + mc.name + '</span>'
+    '<div class="cm-head"><span class="mat-face" style="width:52px;height:52px;border-radius:12px">' + faceImgHTML(mc) + '</span><span class="cm-name">' + mc.name + '</span>'
     + '<span class="grar rar-' + mc.rarity + '">' + mc.rarity + '</span></div>'
     + '<p style="font-weight:800;margin-bottom:6px">このカードをレッスン素材に使いますか？</p>'
     + '<ul style="margin:0 0 6px;padding-left:20px;font-weight:700;color:var(--ink-soft)">'
