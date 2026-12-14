@@ -5314,6 +5314,7 @@ function autoPlayStep(t){
      2026-12-13 INMU KING のオートプレイ大量落下の主因） */
   for (var ni = 0; ni < G.notes.length; ni++){
     var n = G.notes[ni];
+    if (n.time > t) break;   /* ノーツは時刻順：未来のノーツ以降は押す対象にならない */
     if (n.state !== "wait" || n.autoQueued) continue;
     if (t < n.time) continue;
     n.autoQueued = true;
@@ -6516,10 +6517,12 @@ function cutinNewSlot(){
 }
 /* 効果テキストは1つだけを使い回し、発動のたびに最新の発動の内容へ差し替える。
    カットインが1枚でも出ている間は出し続け、全部退場したらフェードで畳む */
+var _fxLabelHtml = null; /* 効果テキストの直近の書き込み内容（同内容の再書き込み回避用） */
 function cutinShowFx(et){
   var c = cutinRefs();
   if (!c) return;
-  c.fxLabel.innerHTML = skillFxTextFor(et);
+  var fxHtml = skillFxTextFor(et);
+  if (_fxLabelHtml !== fxHtml){ _fxLabelHtml = fxHtml; c.fxLabel.innerHTML = fxHtml; }
   c.fx.style.visibility = "visible";
   if (cutinFxAnim){ try { cutinFxAnim.cancel(); } catch(e){} cutinFxAnim = null; }
   var reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -6558,6 +6561,14 @@ function showSkillCutin(card, et, stageIdx){
   if (!slot) return;
   cutinSlotShow(slot, card, url, stageIdx);
 }
+/* ステージ幅：layoutStage が維持する G.W は #skillCutin の clientWidth と
+   同一値（実測で一致を確認済み）。表示のたびの clientWidth 読みは、直前の
+   スタイル書き込みで汚れたレイアウトの強制リフローを招き、バースト表示時に
+   枠の数だけ発生していたため、まず G.W を使う */
+function cutinStageW(c){
+  if (typeof G !== "undefined" && G && G.W > 0) return G.W;
+  return (c && c.root && c.root.clientWidth) || 960;
+}
 /* 空き枠1つにカットインを出す。画像は先読み済みのURLの差し替えのみで、
    新規取得・復号はしない */
 function cutinSlotShow(slot, card, url, stageIdx){
@@ -6573,7 +6584,7 @@ function cutinSlotShow(slot, card, url, stageIdx){
      動きにそのまま乗り、互いの動きを打ち消すことはない */
   var others = 0;
   cutinSlotList().forEach(function(s){ if (s !== slot && s.busy) others++; });
-  var step = Math.round((c.root.clientWidth || 960) * 0.13);
+  var step = Math.round(cutinStageW(c) * 0.13);
   var fan = Math.ceil(others / 2);
   slot.off = others === 0 ? 0 : (others % 2 === 1 ? step * fan : -step * fan);
   slot.art.style.setProperty("--scx", slot.off + "px");
@@ -6592,7 +6603,7 @@ function cutinSlotShow(slot, card, url, stageIdx){
   if (reduced){
     slot.anims.push(slot.art.animate([{ opacity: 0 }, { opacity: 0.9 }], { duration: 120, easing: "ease-out", fill: "both" }));
   } else {
-    var slidePx = Math.round((c.root.clientWidth || 960) * 0.25);
+    var slidePx = Math.round(cutinStageW(c) * 0.25);
     var fromRight = (typeof stageIdx === "number" && stageIdx >= 4);
     var startOff = slot.off + (fromRight ? slidePx : -slidePx);
     slot.anims.push(slot.art.animate([
@@ -6617,7 +6628,7 @@ function cutinSlotLeave(slot){
   if (reduced){
     a = slot.art.animate([{ opacity: 0 }], { duration: outMs, fill: "both" });
   } else {
-    var slidePx = Math.round((c.root.clientWidth || 960) * 0.25);
+    var slidePx = Math.round(cutinStageW(c) * 0.25);
     a = slot.art.animate([
       { opacity: 0.9, transform: "translateX(calc(-50% + " + slot.off + "px))" },
       { opacity: 0, transform: "translateX(calc(-50% + " + (slot.off + slidePx) + "px))" }
@@ -7232,17 +7243,27 @@ function applyJudge(j, lane, isMiss, fromTap){
   skillTriggersAfterNote(j);
   return j;
 }
+/* HUD要素は静的で updateHUD 以外は書き換えないため、参照をキャッシュし、
+   値が変わった時だけ DOM へ書く（表示される値・見た目は従来と同一）。
+   スキル連鎖などで updateHUD が1フレームに何度も呼ばれても、無駄な
+   スタイル無効化（→直後のレイアウト読みでの強制リフロー）を起こさない。 */
+var _hudRefs = null, _hudCache = {};
 function updateHUD(){
   if (!G) return;
-  $("scoreVal").textContent = G.score.toLocaleString();
+  if (!_hudRefs) _hudRefs = { score: $("scoreVal"), life: $("lifeFill"), lifePct: $("lifePct"), fever: $("feverFill") };
+  var sc = G.score.toLocaleString();
+  if (_hudCache.sc !== sc){ _hudCache.sc = sc; _hudRefs.score.textContent = sc; }
   var lifePct = G.maxLife > 0 ? G.life / G.maxLife * 100 : 0;
-  $("lifeFill").style.width = lifePct + "%";
-  $("lifeFill").className = lifePct <= 25 ? "low" : "";
-  $("lifeFill").id = "lifeFill";
-  $("lifePct").textContent = Math.ceil(G.life);
+  var lw = (Math.round(lifePct * 10) / 10) + "%";
+  if (_hudCache.lw !== lw){ _hudCache.lw = lw; _hudRefs.life.style.width = lw; }
+  var lowCls = lifePct <= 25 ? "low" : "";
+  if (_hudCache.lc !== lowCls){ _hudCache.lc = lowCls; _hudRefs.life.className = lowCls; }
+  var lp = String(Math.ceil(G.life));
+  if (_hudCache.lp !== lp){ _hudCache.lp = lp; _hudRefs.lifePct.textContent = lp; }
   var t = songTime();
   var fg = feverActive(t) ? Math.max(0, (G.feverUntil - t) / 8 * 100) : G.feverGauge;
-  $("feverFill").style.width = fg + "%";
+  var fw = (Math.round(fg * 10) / 10) + "%";
+  if (_hudCache.fw !== fw){ _hudCache.fw = fw; _hudRefs.fever.style.width = fw; }
   updateComboView();
 }
 
@@ -7287,6 +7308,7 @@ function comboDigitSrc(lv, d){
 var COMBO_WORD_SRC = {1:"ef_301_090", 2:"ef_302_001", 3:"ef_303_001", 4:"ef_304_001", 5:"ef_335_001", 6:"ef_336_001", 7:"ef_337_001", 8:"ef_338_001", 9:"ef_342_001", 10:"ef_364_001"};
 var _comboLevel = 0; /* 表示中の色レベル。0 = 未表示（次回必ず組み直す） */
 var _comboShown = -1, _comboPreloaded = false;
+var _comboLabel = null; /* #comboBox .clabel のキャッシュ（毎ノーツの querySelector 回避） */
 var _flashCombo = -1; /* 表示中の節目表示が属するコンボ値。-1 = 節目表示なし */
 function hideComboFlash(){
   var fl = $("comboFlash"); if (!fl) { _flashCombo = -1; return; }
@@ -7337,26 +7359,39 @@ function updateComboView(){
   if (num.getAttribute("data-v") !== s || lv !== _comboLevel){
     num.setAttribute("data-v", s);
     _comboLevel = lv;
-    var H = stage ? stage.clientHeight : 540;
+    /* ステージ高さは layoutStage が維持する G.H（stage.clientHeight と同一値・
+       実測で一致を確認）。毎ノーツの clientHeight 読み＝強制リフローを避ける */
+    var H = (G.H > 0) ? G.H : (stage ? stage.clientHeight : 540);
     var dh = Math.round(H * 48 / 640);
-    num.innerHTML = "";
+    /* 桁 img は使い回し、変わった桁だけ src を差し替える（表示画像・大きさ・
+       ポップは従来と同一。毎ノーツの要素作り直しと再レイアウトを避ける） */
+    var kids = num.children;
+    while (kids.length > s.length) num.removeChild(num.lastChild);
     for (var i = 0; i < s.length; i++){
-      var im = document.createElement("img");
-      im.className = "cdig"; im.alt = "";
-      im.src = comboDigitSrc(lv, +s[i]);
-      im.style.height = dh + "px"; im.style.width = dh + "px";
-      num.appendChild(im);
+      var srcI = comboDigitSrc(lv, +s[i]);
+      var im = kids[i];
+      if (!im){
+        im = document.createElement("img");
+        im.className = "cdig"; im.alt = "";
+        num.appendChild(im);
+      }
+      if (im.getAttribute("src") !== srcI) im.src = srcI;
+      var dhPx = dh + "px";
+      if (im.style.height !== dhPx){ im.style.height = dhPx; im.style.width = dhPx; }
     }
     var wd = $("comboWord");
     if (wd){
-      wd.src = ASSET_BASE + "live/combo/" + COMBO_WORD_SRC[lv] + ".png";
-      wd.style.height = Math.round(H * 34 / 640) + "px"; wd.style.width = "auto";
+      var wsrc = ASSET_BASE + "live/combo/" + COMBO_WORD_SRC[lv] + ".png";
+      if (wd.getAttribute("src") !== wsrc) wd.src = wsrc;
+      var whPx = Math.round(H * 34 / 640) + "px";
+      if (wd.style.height !== whPx){ wd.style.height = whPx; wd.style.width = "auto"; }
     }
   }
   if (prev >= 0 && c > prev){
     var ds = num.children;
     for (var j = 0; j < ds.length; j++) comboPop(ds[j], false);
-    comboPop(cb.querySelector(".clabel"), false);
+    if (!_comboLabel) _comboLabel = cb.querySelector(".clabel");
+    comboPop(_comboLabel, false);
     for (var m in COMBO_FLASH){
       var mv = +m;
       if (prev < mv && c >= mv) showComboFlash(mv);
@@ -7636,8 +7671,18 @@ function loop(){
   skillTimeTriggers(t);
   autoPlayStep(t);   /* オートプレイ：通常の入力経路へ自動コンタクトを流す（判定は pressLane 側） */
   // 見逃し判定
-  for (var i = 0; i < G.notes.length; i++){
-    var n = G.notes[i];
+  // 走査窓：ノーツは時刻順のため、done 済みの先頭側は単調ポインタで二度と
+  // 見ず、まだ出現していないノーツ（time > t + travel + 余り）以降はこの
+  // フレームでは全チェックが不成立なので打ち切る。窓外ノーツへの処理結果は
+  // 全走査時と同一（先頭側は全て done、未来側は判定対象になり得ない）。
+  // ホールド中レーンの収集も同じ走査に統合した（従来は別ループで全走査）。
+  var notes = G.notes;
+  if (G.scanNotes !== notes){ G.scanNotes = notes; G.scanFrom = 0; }
+  while (G.scanFrom < notes.length && notes[G.scanFrom].state === "done") G.scanFrom++;
+  var holdNow = {};
+  for (var i = G.scanFrom; i < notes.length; i++){
+    var n = notes[i];
+    if (n.state === "wait" && n.time > t + G.travel + 0.1) break;
     if (n.state === "wait" && t >= n.time && typeof laneContacts !== "undefined" && laneContacts[n.lane] > 0){
       pressLane(n.lane);
     }
@@ -7659,13 +7704,10 @@ function loop(){
         completeHoldTail(n, t);
       }
     }
+    if (n.state === "hold") holdNow[n.lane] = true;
   }
   // ホールド中のレーンはアイコンが光り続ける（本家仕様）。状態が変わった
   // レーンだけクラスを付け外しする（毎フレームの無駄なクラス操作をしない）
-  var holdNow = {};
-  for (var hi = 0; hi < G.notes.length; hi++){
-    if (G.notes[hi].state === "hold") holdNow[G.notes[hi].lane] = true;
-  }
   for (var hl = 0; hl < 9; hl++){
     var hOn = !!holdNow[hl];
     if (!!iconHoldState[hl] === hOn) continue;
@@ -7724,8 +7766,14 @@ function draw(t){
   ctx2d.beginPath(); ctx2d.arc(VP.x, VP.y, 22 * pulse, 0, Math.PI * 2);
   ctx2d.strokeStyle = "rgba(255,255,255,0.4)"; ctx2d.lineWidth = 2; ctx2d.stroke();
 
-  // ノーツ
-  G.notes.forEach(function(n){ drawNote(n, t); });
+  // ノーツ（描画窓：判定走査と同じ範囲だけを見る。窓外のノーツは drawNote が
+  // 全て早期 return する範囲と一致するため、描画結果は従来と同一）
+  var dFrom = (G.scanNotes === G.notes && typeof G.scanFrom === "number") ? G.scanFrom : 0;
+  for (var di = dFrom; di < G.notes.length; di++){
+    var dn = G.notes[di];
+    if (dn.state === "wait" && dn.time > t + G.travel * 1.1) break;
+    drawNote(dn, t);
+  }
   // リングエフェクト
   G.rings = G.rings.filter(function(r){ return t - r.t0 < 0.32; });
   G.rings.forEach(function(r){
@@ -7762,12 +7810,15 @@ function drawNote(n, t){
     var pHead = n.state === "hold" ? 1 : prog(n, t);
     var pTail = (t - (n.end - G.travel)) / G.travel;
     if (pTail > 1.05 || pHead < -0.05) return;
-    var a = posAt(n.lane, Math.max(0, Math.min(1, pTail)));
-    var b = posAt(n.lane, Math.max(0, Math.min(1, pHead)));
-    ctx2d.beginPath(); ctx2d.moveTo(a.x, a.y); ctx2d.lineTo(b.x, b.y);
+    /* posAt の計算をその場で展開（毎ノーツのオブジェクト生成を避ける。座標は同一） */
+    var LL = lanes[n.lane];
+    var pTc = Math.max(0, Math.min(1, pTail)), pHc = Math.max(0, Math.min(1, pHead));
+    var ax = VP.x + (LL.x - VP.x) * pTc, ay = VP.y + (LL.y - VP.y) * pTc;
+    var bx = VP.x + (LL.x - VP.x) * pHc, by = VP.y + (LL.y - VP.y) * pHc;
+    ctx2d.beginPath(); ctx2d.moveTo(ax, ay); ctx2d.lineTo(bx, by);
     ctx2d.strokeStyle = col; ctx2d.globalAlpha = 0.9; ctx2d.lineWidth = NOTE_R * 1.4; ctx2d.lineCap = "round"; ctx2d.stroke(); ctx2d.globalAlpha = 1;
-    drawTexNote(b.x, b.y, noteR(Math.max(0, Math.min(1, pHead))), tex.note, col);
-    if (pTail > 0 && pTail < 1) drawTexNote(a.x, a.y, noteR(pTail), tex.ring, col);
+    drawTexNote(bx, by, noteR(pHc), tex.note, col);
+    if (pTail > 0 && pTail < 1) drawTexNote(ax, ay, noteR(pTail), tex.ring, col);
     if (n.state === "hold"){
       var L = lanes[n.lane];
       drawTexNote(L.x, L.y, NOTE_R * 1.25, tex.ring, col);
@@ -7776,11 +7827,12 @@ function drawNote(n, t){
   }
   var p = prog(n, t);
   if (p < 0 || p > 1.05) return;
-  var pos = posAt(n.lane, Math.min(1, p));
-  var r = noteR(Math.min(1, p));
-  if (n.star) drawStarNote(pos.x, pos.y, r);
-  else if (n.swing) drawSwingNote(pos.x, pos.y, r, n.lane);
-  else drawTexNote(pos.x, pos.y, r, tex.note, col);
+  var pc = Math.min(1, p), LN = lanes[n.lane];
+  var px = VP.x + (LN.x - VP.x) * pc, py = VP.y + (LN.y - VP.y) * pc;
+  var r = noteR(pc);
+  if (n.star) drawStarNote(px, py, r);
+  else if (n.swing) drawSwingNote(px, py, r, n.lane);
+  else drawTexNote(px, py, r, tex.note, col);
 }
 function drawStarNote(x, y, r){
   drawTexNote(x, y, r, NOTE_TEX[songAttrKey()].note, attrColor());
