@@ -2402,8 +2402,18 @@ function fitStage(){
   if (!app || !rot) return;
   var w = window.innerWidth || 0, h = window.innerHeight || 0;
   if (window.visualViewport){
-    w = window.visualViewport.width || w;
-    h = window.visualViewport.height || h;
+    /* visualViewport は WebView のインセットやブラウザのツールバーの状態で
+       実際の表示領域より小さく報告されることがある（先生の iPhone 実機で
+       高さが約46px短く出て、ステージ全体が約12%縮み、上部に白帯が出た。
+       2026-12-14 実機報告・実測で再現確認済み）。レイアウトビューポート
+       （innerWidth/innerHeight）と比べて大きい方を採り、小さくしない。 */
+    w = Math.max(w, window.visualViewport.width || 0);
+    h = Math.max(h, window.visualViewport.height || 0);
+  }
+  var de = document.documentElement;
+  if (de){
+    w = Math.max(w, de.clientWidth || 0);
+    h = Math.max(h, de.clientHeight || 0);
   }
   if (w < 10 || h < 10) return;
   app.style.width = w + "px";
@@ -6677,6 +6687,8 @@ function startLive(song, diff, chartData){
   document.querySelector("#app").classList.add("playing");
   show("live");
   requestAnimationFrame(function(){
+    fitStage();   /* バーが消えた直後の寸法変化に追従し、開始時点の実寸で測り直す */
+    setTimeout(fitStage, 350);   /* 端末側の寸法確定が遅れる場合の再計測 */
     layoutStage();
     updateHUD();
     renderAutoUI();
