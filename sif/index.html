@@ -1355,14 +1355,16 @@
              上下のカードに重なって描かれていた。行の高さを内容に合わせる（部員一覧と同じ方式）。 */
       #epList, #storyEps{ grid-auto-rows:min-content; }
       /* (4) ホーム：イベントバナー表示中、吹き出し全体がバナーの裏に隠れていた
-             （実測：重なり187×50px＝吹き出し全域）。バナー表示中だけ吹き出しを逃がす。
-             背の低い画面・回転時は左列に空きが無い（バナー下はすぐパネル）ため、
-             空いている右下の舞台へ寄せる（実測：パネル・ボタンとの重なり0）。 */
-      #view-home:has(> #evtBanner:not([style*="none"])) .bubble{ top:calc(var(--hdrH,66px) + 112px); }
+             （実測：重なり187×50px＝吹き出し全域）。当初はバナー表示中だけ吹き出しを
+             右へ逃がしていたが、バナーが右下へ移った（先生の指示 2026-12-15 06:49）
+             ことで今度は右の吹き出しとバナーが被るようになったため、先生の指示
+             （2026-12-15 07:12）で吹き出しは左上に戻す。左上はバナーが抜けて
+             空いており、バナー非表示時の元位置（左上）と同じ座標にそろえる。 */
+      #view-home:has(> #evtBanner:not([style*="none"])) .bubble{ left:12px; right:auto; top:calc(var(--hdrH,66px) + 10px); }
       @media (max-height:520px){
-        #view-home:has(> #evtBanner:not([style*="none"])) .bubble{ left:auto; right:10px; top:calc(var(--hdrH,66px) + 128px); }
+        #view-home:has(> #evtBanner:not([style*="none"])) .bubble{ left:10px; right:auto; top:calc(var(--hdrH,66px) + 10px); }
       }
-      #app.rot #view-home:has(> #evtBanner:not([style*="none"])) .bubble{ left:auto; right:10px; top:calc(var(--hdrH,66px) + 128px); }
+      #app.rot #view-home:has(> #evtBanner:not([style*="none"])) .bubble{ left:10px; right:auto; top:calc(var(--hdrH,66px) + 10px); }
       /* (5) ライブ失敗画面：内容の合計がステージより大きく、タイトルが LIFE バーに重なり、
              最下行（所持ラブカストーン）が下端で切れていた。背の低い画面と回転時だけ、
              上に LIFE バーの分の余白を取り、間隔とナビ絵を少し詰める
@@ -9033,13 +9035,11 @@ else html = "マカロンイベント結果発表！　ランキング報酬を�
 b.innerHTML = '<button class="evt-banner-btn" onclick="show(\'event\')">' + evtEsc(html) + "</button>";
 b.style.display = "";
 }
-function evtSetRankTab(t) { evtLoad(); EV.rankTab = t; evtSave(); renderEvent();}
+var evtRankPage = 0;
+function evtSetRankPage(p) { evtRankPage = p; renderEvent();}
 function evtRankingHtml() {
 var j = EV.lastRank;
-var tab = EV.rankTab || "pts";
 var html = '<div class="evt-tabs">'
-+ '<button class="btn' + (tab === "pts"? "": " ghost") + '" onclick="evtSetRankTab(\'pts\')">ポイントランキング</button>'
-+ '<button class="btn' + (tab === "score"? "": " ghost") + '" onclick="evtSetRankTab(\'score\')">イベント曲ランキング</button>'
 + '<button class="btn ghost" onclick="evtFetchRanking(function(){ renderEvent(); }, true)">更新</button></div>';
 if (!evtApiBase()) {
 html += '<p class="evt-note">スコア共有サーバーは準備中です。接続後に、みんなの順位がここに表示されます。（自分の記録： 累計 ' + EV.points.toLocaleString() + " pt／ベストスコア " + EV.best.toLocaleString() + "）</p>";
@@ -9049,20 +9049,36 @@ if (!j) {
 html += '<p class="evt-note">まだ順位を取得していません。「更新」を押してください。</p>';
 return html;
 }
-var key = (tab === "pts")? "points": "best";
-var list = (j.list || []).slice().sort(function (a, b2) { return (b2[key] - a[key]) || (b2.points - a.points);});
+/* サーバーが確定順（ポイント降順・同点は参加登録順）で全員分を返すので、その順をそのまま使う */
+var list = (j.list || []).slice();
 if (j.me) {
-html += '<p class="evt-me">あなた（' + evtEsc(j.me.name) + "）： ポイント第 " + j.me.rankP + " 位／イベント曲第 " + j.me.rankS + " 位（参加 " + j.me.total + " 人）</p>";
+html += '<p class="evt-me">あなた（' + evtEsc(j.me.name) + "）： ポイント第 " + j.me.rankP + " 位（参加 " + j.me.total + " 人）</p>";
 } else if (EV.token) {
 html += '<p class="evt-note">あなたの記録はまだサーバーに届いていません。イベント曲を遊ぶと自動で送られます。</p>';
 }
 if (!list.length) { html += '<p class="evt-note">まだ参加者がいません。</p>'; return html;}
-html += '<table class="evt-rank"><tr><th>順位</th><th>名前</th><th>' + (tab === "pts"? "ポイント": "ベストスコア") + "</th></tr>";
-list.forEach(function (row, i) {
+var per = 10;
+var pages = Math.max(1, Math.ceil(list.length / per));
+if (evtRankPage < 0) evtRankPage = 0;
+if (evtRankPage > pages - 1) evtRankPage = pages - 1;
+var start = evtRankPage * per;
+var rows = list.slice(start, start + per);
+html += '<table class="evt-rank"><tr><th>順位</th><th>名前</th><th>ポイント</th></tr>';
+rows.forEach(function (row, i) {
 var mine = EV.name && row.name === EV.name;
-html += '<tr' + (mine? ' class="evt-mine"': "") + "><td>" + (i + 1) + "</td><td>" + evtEsc(row.name) + "</td><td>" + (row[key] || 0).toLocaleString() + "</td></tr>";
+html += '<tr' + (mine? ' class="evt-mine"': "") + "><td>" + (start + i + 1) + "</td><td>" + evtEsc(row.name) + "</td><td>" + (row.points || 0).toLocaleString() + "</td></tr>";
 });
 html += "</table>";
+if (pages > 1) {
+html += '<div class="evt-tabs">'
++ '<button class="btn' + (evtRankPage > 0? "": " ghost") + '" onclick="evtSetRankPage(' + (evtRankPage - 1) + ')"' + (evtRankPage > 0? "": " disabled") + ">◀ 前の10位</button>"
++ '<span class="evt-note">' + (start + 1) + "〜" + (start + rows.length) + "位（" + (evtRankPage + 1) + "／" + pages + "）</span>"
++ '<button class="btn' + (evtRankPage < pages - 1? "": " ghost") + '" onclick="evtSetRankPage(' + (evtRankPage + 1) + ')"' + (evtRankPage < pages - 1? "": " disabled") + ">次の10位 ▶</button></div>";
+}
+if (j.me && j.me.rankP) {
+var myPage = Math.floor((j.me.rankP - 1) / per);
+if (myPage !== evtRankPage) html += '<p class="evt-note"><button class="btn ghost" onclick="evtSetRankPage(' + myPage + ')">自分の順位へ</button></p>';
+}
 return html;
 }
 function renderEvent() {
