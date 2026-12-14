@@ -1360,6 +1360,7 @@
       <main id="main">
         <!-- ホーム -->
         <section id="view-home" class="view active">
+          <div id="evtBanner" style="display:none"></div>
           <div class="home-stage">
             <div class="spot" style="left:12%"></div>
             <div class="spot" style="right:12%"></div>
@@ -1572,6 +1573,40 @@
           <p class="sec-sub">届いたプレゼントはここから受け取れます。絆がMAXになったカードのサイドストーリー解放記念として、ラブカストーンが届きます。</p>
           <div style="margin-bottom:10px"><button class="btn" id="claimAllBtn" onclick="claimAllPresents()">一括受け取り</button></div>
           <div id="presentList"></div>
+        </section>
+        <!-- イベント（年末マカロン） -->
+        <style>
+          #evtBanner{ margin:0 0 10px; }
+          .evt-banner-btn{ width:100%; min-height:44px; border:none; border-radius:12px; background:linear-gradient(90deg,#ff7ba3,#ffb62e); color:#fff; font-weight:800; font-size:14px; padding:10px 12px; box-shadow:0 2px 8px rgba(0,0,0,.18); cursor:pointer; }
+          .evt-card{ background:#fff; border-radius:14px; padding:12px 14px; margin:0 0 12px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+          .evt-card h3{ margin:0 0 8px; font-size:15px; }
+          .evt-period{ font-weight:700; color:var(--ink-soft); margin:2px 0 10px; }
+          .evt-song{ display:flex; gap:12px; align-items:center; background:#fff; border-radius:14px; padding:10px 12px; margin-bottom:12px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+          .evt-jacket{ width:84px; height:84px; border-radius:10px; object-fit:cover; }
+          .evt-song-title{ font-weight:800; font-size:15px; margin-bottom:4px; }
+          .evt-note{ font-size:12px; color:var(--ink-soft); line-height:1.6; }
+          .evt-me{ font-weight:800; color:var(--pink-d); margin:6px 0; }
+          .evt-stats{ display:flex; flex-wrap:wrap; gap:8px 18px; font-size:14px; }
+          .evt-diff{ display:flex; align-items:center; gap:10px; padding:6px 0; border-top:1px solid #f3e2ea; }
+          .evt-diff-name{ font-weight:800; min-width:64px; }
+          .evt-diff span:nth-child(2){ flex:1; font-size:12px; color:var(--ink-soft); }
+          .evt-form{ display:flex; flex-wrap:wrap; gap:8px; }
+          .evt-form input{ flex:1 1 140px; min-height:38px; border:1px solid #e5c7d4; border-radius:9px; padding:6px 10px; font-size:14px; }
+          .evt-tabs{ display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+          .evt-rank{ width:100%; border-collapse:collapse; font-size:13px; }
+          .evt-rank th, .evt-rank td{ padding:5px 6px; border-bottom:1px solid #f3e2ea; text-align:left; }
+          .evt-rank td:last-child, .evt-rank th:last-child{ text-align:right; }
+          .evt-mine{ background:#fff0f5; font-weight:800; }
+          .evt-rw{ display:flex; gap:10px; padding:5px 0; border-top:1px solid #f3e2ea; font-size:13px; }
+          .evt-rw span:first-child{ min-width:76px; font-weight:800; }
+          .evt-rw span:nth-child(2){ flex:1; }
+          .evt-rw.got{ color:var(--pink-d); }
+          .evt-rewards b{ display:block; margin:8px 0 2px; }
+        </style>
+        <section id="view-event" class="view">
+          <h2 class="sec-title">年末マカロンイベント</h2>
+          <p class="sec-sub">通常ライブでマカロンを集めて、イベント曲「Snow halation」を遊ぶイベントです。ポイントを貯めて報酬と順位を競いましょう。</p>
+          <div id="evtBody"></div>
         </section>
 
         <!-- アルバム -->
@@ -2798,6 +2833,8 @@ function show(view){
   try{ if (view === "select"){ var _selCard = document.querySelector("#songList .song-card.sel"); if (_selCard){ var _mn2 = $("songList"); _mn2.scrollTop = Math.max(0, _selCard.offsetTop - _mn2.clientHeight / 2 + _selCard.offsetHeight / 2); } } }catch(e){}
   try{ if (view === "quests") renderQuests(); }catch(e){}
   try{ if (view === "presents") renderPresents(); }catch(e){}
+  try{ if (view === "event" && typeof renderEvent === "function") renderEvent(); }catch(e){}
+  try{ if (view === "home" && typeof evtRefreshBanner === "function") evtRefreshBanner(); }catch(e){}
   try{ if (view === "album") renderAlbum(); }catch(e){}
   try{ if (view === "profile") renderProfile(); }catch(e){}
   try{ if (view === "settings") renderSettings(); }catch(e){}
@@ -5043,13 +5080,37 @@ var presentSeq = 1;
 function deliverPresent(kind, amount, label){
   P.presents.push({ pid: presentSeq++, kind: kind, amount: amount, label: label, date: todayKey() });
 }
+function presentTextOf(pr){
+  if (pr.kind === "gold") return pr.amount.toLocaleString() + " G";
+  if (pr.kind === "fpts") return "友情pt ×" + pr.amount.toLocaleString();
+  if (pr.kind === "unit"){
+    var c = (typeof UNIT_BY_ID !== "undefined") ? UNIT_BY_ID[pr.amount] : null;
+    return c ? ("部員「" + c.name + "（" + c.rarity + "）」") : "部員";
+  }
+  return "ラブカストーン ×" + pr.amount;
+}
+function applyPresent(pr){
+  if (pr.kind === "gold"){ P.gold += pr.amount; return pr.amount.toLocaleString() + " G"; }
+  if (pr.kind === "fpts"){ P.fpts += pr.amount; return "友情pt ×" + pr.amount.toLocaleString(); }
+  if (pr.kind === "unit"){
+    var c = (typeof UNIT_BY_ID !== "undefined") ? UNIT_BY_ID[pr.amount] : null;
+    if (c){
+      P.ownedCards[c.key] = (P.ownedCards[c.key] || 0) + 1;
+      if (typeof syncOwned === "function") syncOwned();
+      return "部員「" + c.name + "（" + c.rarity + "）」";
+    }
+    return "部員";
+  }
+  P.gems += pr.amount;
+  return "ラブカストーン ×" + pr.amount;
+}
 function renderPresents(){
   var box = $("presentList");
   if (!P.presents.length){
     box.innerHTML = '<p style="font-weight:700;color:var(--ink-soft)">プレゼントはありません。</p>';
   } else {
     box.innerHTML = P.presents.map(function(pr){
-      return '<div class="equip-row"><span><b>' + pr.label + '</b><br><small>ラブカストーン ×' + pr.amount + "（" + pr.date + '）</small></span>'
+      return '<div class="equip-row"><span><b>' + pr.label + '</b><br><small>' + presentTextOf(pr) + "（" + pr.date + '）</small></span>'
         + '<button class="imgbtn" onclick="claimPresent(' + pr.pid + ')"><img src="assets/gui/com_button_45.png" alt="受け取る"></button></div>';
     }).join("");
   }
@@ -5061,8 +5122,7 @@ function claimPresent(pid){
     if (P.presents[i].pid === pid){
       var pr = P.presents[i];
       P.presents.splice(i, 1);
-      if (pr.kind === "gems") P.gems += pr.amount;
-      toast("受け取りました：ラブカストーン ×" + pr.amount);
+      toast("受け取りました：" + applyPresent(pr));
       break;
     }
   }
@@ -5070,11 +5130,18 @@ function claimPresent(pid){
 }
 function claimAllPresents(){
   if (!P.presents.length) return;
-  var g = 0;
-  P.presents.forEach(function(pr){ if (pr.kind === "gems") g += pr.amount; });
+  var onlyGems = P.presents.every(function(pr){ return pr.kind === "gems"; });
+  var g = 0, parts = [];
+  P.presents.forEach(function(pr){
+    var t = applyPresent(pr);
+    if (pr.kind === "gems") g += pr.amount; else parts.push(t);
+  });
   P.presents = [];
-  P.gems += g;
-  toast("まとめて受け取りました：ラブカストーン ×" + g);
+  if (onlyGems) toast("まとめて受け取りました：ラブカストーン ×" + g);
+  else {
+    if (g > 0) parts.unshift("ラブカストーン ×" + g);
+    toast("まとめて受け取りました：" + parts.join("、"));
+  }
   renderPresents(); renderStatus(); updateHomeBadges();
 }
 
@@ -7866,6 +7933,7 @@ function finishLive(){
   var rewardLines = grantLiveRewards(song, diff, meta, sRank, cRank);
   var drop = rollUnitDrop(diff, sRank, cRank);
   var sys2Lines = (typeof applySys2Live === "function") ? applySys2Live(song, diff, meta, fullCombo, maxCombo) : [];
+  var evtLines = (typeof applyEventLive === "function") ? applyEventLive(song, diff, sRank, score, G) : [];
   renderStatus();
   endLiveCommon();
   $("resTitle").textContent = song.title;
@@ -7877,6 +7945,7 @@ function finishLive(){
       + drop.card.name + '（' + drop.card.rarity + '）' + (drop.isNew ? ' <span style="color:var(--pink-d)">NEW!</span>' : '') + '</div>';
   }
   sys2Lines.forEach(function(l){ rwHtml += '<div class="rw-line">' + l + '</div>'; });
+  evtLines.forEach(function(l){ rwHtml += '<div class="rw-line">' + l + '</div>'; });
   rwHtml += '<div class="rw-line rw-total">所持: ' + P.gold.toLocaleString() + ' G ／ 友情pt ' + P.fpts.toLocaleString() + ' ／ ラブカストーン ' + P.gems + '</div>';
   $("resRewards").innerHTML = rwHtml;
   var rl = $("rankLetter"); rl.textContent = rank; rl.classList.remove("pop"); void rl.offsetWidth; rl.classList.add("pop");
@@ -8003,6 +8072,447 @@ $("toHomeBtn").addEventListener("click", function(){ if (liveEndTapGuard()) retu
     if (v && v !== "home" && document.getElementById("view-" + v)) show(v);
   }catch(e){}
 })();
+</script>
+<script>
+/* ================= 年末マカロンイベント（独立モジュール） =================
+本家マカロンイベント（marathon型）の復元仕様に基づく実装。
+本体セーブ（sif_save_v1）には触らず、イベント状態は専用キー
+「sif_event_macaron_v1」に持つ。本体への合流点は次の3つだけ：
+(1) finishLive の1フック applyEventLive（マカロン獲得／ポイント付与）
+(2) プレゼントボックス deliverPresent の kind 汎用化（報酬の受け渡し）
+(3) 称号名引き titleName へのイベント称号の追加（包み直し）
+スコア共有は EVT_API_BASE の Worker（未設定ならローカルのみで動作し、
+送信は接続後にまとめて行う）。 */
+var EVT_ID = "macaron2026";
+var EVT_KEY = "sif_event_macaron_v1";
+var EVT_START = Date.parse("2026-12-30T15:00:00+09:00");
+var EVT_END = Date.parse("2027-01-06T15:00:00+09:00"); /* exclusive（表示は 1/6 14:59 まで） */
+var EVT_SONG_TID = 3; /* Snow halation（先生承認 2026-12-15） */
+var EVT_API_BASE = ""; /* デプロイ後に Worker の URL を入れる。空＝スコア共有なし（ローカル動作） */
+var EVT_SR_UNIT_ID = 78; /* 到達報酬SRの仮置き（高坂穂乃果 SR / unitId 78）。先生の指定で差し替えるのはこの1行だけ */
+/* 本家実数値（event_marathon_live_m、マカロンイベント event_id=4）：
+EASY 消費15 → C1/B5/A10/S20、NORMAL 消費30 → C5/B10/A20/S40、HARD 消費45 → C10/B20/A40/S100。
+EXPERT／MASTER は本家に表が無いため、同じ増加パターンで拡張した値（報告書に明記）：
+消費は +15 ずつ（60／75）、S は HARD 100 → 150 → 200、C〜A は間の段差を保って延長。 */
+var EVT_TABLE = {
+EASY: { cost: 15, pts: { C: 1, B: 5, A: 10, S: 20}},
+NORMAL: { cost: 30, pts: { C: 5, B: 10, A: 20, S: 40}},
+HARD: { cost: 45, pts: { C: 10, B: 20, A: 40, S: 100}},
+EXPERT: { cost: 60, pts: { C: 15, B: 30, A: 60, S: 150}},
+MASTER: { cost: 75, pts: { C: 20, B: 40, A: 90, S: 200}}
+};
+/* マカロン獲得（本家はサーバー側数値でマスターに無いため、調査報告書の下書き案）：
+難易度基礎値 × スコアランク倍率（S×1.0／A×0.9／B×0.75／C以下×0.5、切り捨て・最低1） */
+var EVT_EARN = { EASY: 4, NORMAL: 7, HARD: 10, EXPERT: 13, MASTER: 16};
+var EVT_EARN_MUL = { 1: 1.0, 2: 0.9, 3: 0.75, 4: 0.5, 0: 0.5};
+/* ポイント到達報酬（調査報告書 §3.5 の下書きラダー。kind はプレゼントボックスの種別、
+unit の amount は unitId、title の amount はイベント称号ID） */
+var EVT_MILESTONES = [
+{ pt: 100, kind: "fpts", amount: 500, label: "イベント到達報酬（100pt）"},
+{ pt: 300, kind: "gold", amount: 50000, label: "イベント到達報酬（300pt）"},
+{ pt: 600, kind: "gems", amount: 1, label: "イベント到達報酬（600pt）"},
+{ pt: 1000, kind: "unit", amount: EVT_SR_UNIT_ID, label: "イベント到達報酬（1,000pt）"},
+{ pt: 1500, kind: "gems", amount: 2, label: "イベント到達報酬（1,500pt）"},
+{ pt: 2200, kind: "fpts", amount: 1500, label: "イベント到達報酬（2,200pt）"},
+{ pt: 3000, kind: "unit", amount: EVT_SR_UNIT_ID, label: "イベント到達報酬（3,000pt）"},
+{ pt: 4000, kind: "gems", amount: 3, label: "イベント到達報酬（4,000pt）"},
+{ pt: 5000, kind: "title", amount: 900001, label: "イベント到達報酬（5,000pt）"}
+];
+var EVT_TITLES = { 900001: "マカロンマスター", 900002: "マカロンチャンピオン"};
+/* ランキング報酬（ポイント順位・先生承認済み）：
+1位＝称号「マカロンチャンピオン」＋ラブカストーン×5／2〜3位＝×3／4位以下・参加者全員＝×1 */
+
+var EV = null;
+function evtDefaultState() {
+return { name: "", token: "", macarons: 0, points: 0, best: 0, plays: 0,
+milestones: {}, rankClaimed: false, finalRank: 0, dirty: false,
+lastRank: null, rankTab: "pts"};
+}
+function evtLoad() {
+if (EV) return EV;
+EV = evtDefaultState();
+try {
+var s = localStorage.getItem(EVT_KEY);
+if (s) {
+var j = JSON.parse(s);
+if (j && typeof j === "object") for (var k in EV) if (j[k]!== undefined) EV[k] = j[k];
+}
+} catch (e) {}
+return EV;
+}
+function evtSave() {
+try { localStorage.setItem(EVT_KEY, JSON.stringify(EV));} catch (e) {}
+}
+function evtPhase() {
+var n = Date.now();
+if (n < EVT_START) return "pre";
+if (n < EVT_END) return "live";
+return "ended";
+}
+function evtSong() {
+for (var i = 0; i < SONGS.length; i++) if (SONGS[i].tid === EVT_SONG_TID) return SONGS[i];
+return null;
+}
+function evtApiBase() {
+try { var o = localStorage.getItem("sif_event_api"); if (o) return String(o).replace(/\/+$/, "");} catch (e) {}
+return EVT_API_BASE? EVT_API_BASE.replace(/\/+$/, ""): "";
+}
+function evtServerReady() { return!!evtApiBase() && EV.token && EV.token.indexOf("local-")!== 0;}
+
+/* 称号名引きにイベント称号を足す（本体の ACHIEVE には手を入れない） */
+if (typeof titleName === "function") {
+var _evtTitleNameOrig = titleName;
+titleName = function (id) {
+if (EVT_TITLES[id]) return EVT_TITLES[id];
+return _evtTitleNameOrig(id);
+};
+}
+function evtGrantTitle(id) {
+if (typeof P === "undefined" ||!P.titles) return;
+if (P.titles.indexOf(id) < 0) {
+P.titles.push(id);
+toast("称号「" + EVT_TITLES[id] + "」を獲得しました！");
+if (typeof saveSoon === "function") saveSoon();
+}
+}
+function evtDeliverMilestone(m) {
+if (m.kind === "title") { evtGrantTitle(m.amount); return;}
+deliverPresent(m.kind, m.amount, m.label);
+if (typeof updateHomeBadges === "function") updateHomeBadges();
+if (typeof saveSoon === "function") saveSoon();
+}
+
+/* ---------- ライブ終了フック（finishLive から呼ばれる） ---------- */
+function applyEventLive(song, diff, sRank, score, Gobj) {
+var lines = [];
+evtLoad();
+if (evtPhase()!== "live") return lines;
+if (Gobj && Gobj.evtEvent) {
+var t = EVT_TABLE[diff.id];
+var rk = ["", "S", "A", "B", "C"][sRank] || "";
+var gain = (t && rk)? (t.pts[rk] || 0): 0;
+EV.points += gain;
+EV.plays++;
+if (score > EV.best) EV.best = score;
+lines.push("イベント： スコアランク " + (rk || "―") + " → +" + gain + " pt（累計 " + EV.points.toLocaleString() + " pt）");
+EVT_MILESTONES.forEach(function (m) {
+if (EV.points >= m.pt &&!EV.milestones[m.pt]) {
+EV.milestones[m.pt] = 1;
+evtDeliverMilestone(m);
+lines.push("到達報酬「" + m.label + "」をプレゼントボックスへ送りました");
+}
+});
+EV.dirty = true;
+evtSave();
+evtSubmit();
+} else {
+var base = EVT_EARN[diff.id] || 0;
+if (base > 0) {
+var mul = (EVT_EARN_MUL[sRank]!= null)? EVT_EARN_MUL[sRank]: 0.5;
+var n = Math.max(1, Math.floor(base * mul));
+EV.macarons += n;
+evtSave();
+lines.push("イベント： マカロン +" + n + "（所持 " + EV.macarons + "）");
+}
+}
+if (typeof evtRefreshBanner === "function") evtRefreshBanner();
+return lines;
+}
+
+/* ---------- イベント曲プレイ ---------- */
+function evtPlay(diffId) {
+evtLoad();
+if (evtPhase()!== "live") { toast("イベント開催期間外です"); return;}
+var song = evtSong();
+if (!song) { toast("イベント曲が見つかりません"); return;}
+if (!song.diffs[diffId]) { toast("その難易度の譜面はありません"); return;}
+var cost = EVT_TABLE[diffId].cost;
+if (EV.macarons < cost) {
+toast("マカロンが足りません（あと " + (cost - EV.macarons) + " 個）。通常ライブで集めましょう");
+return;
+}
+/* iOS 対策：開始ボタンと同じ音源アンロック（startBtn と同じ流儀） */
+try {
+primeResultVoiceEl(); primeFanfareEl();
+var _bl = new Audio();
+_bl.muted = true;
+_bl.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+var _bp = _bl.play(); if (_bp && _bp.catch) _bp.catch(function () {});
+window.__liveAudioEl = _bl;
+setTimeout(function () { try { _bl.pause(); _bl.muted = false;} catch (e) {}}, 400);
+} catch (e) {}
+loadChart(song, diffId, function (data) {
+if (!data) { toast("譜面を読み込めませんでした（外部の置き場に接続できません）"); return;}
+if (EV.macarons < cost) { toast("マカロンが足りません"); return;}
+EV.macarons -= cost;
+evtSave();
+if (!song.emb) song.audioUrl = ASSET_BASE + "music/" + song.file;
+startLive(song, diffObj(diffId), data);
+if (typeof G!== "undefined" && G) G.evtEvent = true;
+});
+}
+
+/* ---------- スコア共有（Worker） ---------- */
+function evtRegister() {
+evtLoad();
+var nameEl = document.getElementById("evtNameInput");
+var passEl = document.getElementById("evtPassInput");
+var name = nameEl? nameEl.value.replace(/\s+/g, " ").trim(): "";
+if (!name) name = (typeof P!== "undefined" && P.playerName)? P.playerName: "";
+if (!name) { toast("名前を入力してください"); return;}
+var base = evtApiBase();
+if (!base) {
+EV.name = name;
+EV.token = "local-" + Date.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36);
+evtSave();
+toast("参加登録しました（ローカル）。スコア共有サーバー接続後に順位へ反映されます");
+renderEvent();
+return;
+}
+fetch(base + "/register", {
+method: "POST",
+headers: { "Content-Type": "application/json"},
+body: JSON.stringify({ name: name, passcode: passEl? passEl.value: ""})
+}).then(function (r) {
+return r.json().then(function (j) { return { ok: r.ok, j: j};});
+}).then(function (res) {
+if (!res.ok ||!res.j.token) {
+toast(res.j && res.j.error === "passcode mismatch"? "合言葉が違います": "登録できませんでした");
+return;
+}
+EV.name = res.j.name || name;
+EV.token = res.j.token;
+EV.dirty = true;
+evtSave();
+toast("参加登録しました！");
+evtSubmit();
+renderEvent();
+}).catch(function () { toast("サーバーに接続できませんでした");});
+}
+function evtSubmit() {
+evtLoad();
+var base = evtApiBase();
+if (!base ||!evtServerReady()) return;
+fetch(base + "/submit", {
+method: "POST",
+headers: { "Content-Type": "application/json"},
+body: JSON.stringify({ token: EV.token, points: EV.points, best: EV.best})
+}).then(function (r) { return r.json();}).then(function (j) {
+if (j && j.ok) { EV.dirty = false; evtSave();}
+}).catch(function () { /* 接続できない時は dirty のまま保持し、次回に再送する */});
+}
+var evtLastFetchAt = 0;
+function evtFetchRanking(cb, force) {
+evtLoad();
+var base = evtApiBase();
+if (!base) { if (cb) cb(null); return;}
+if (!force && Date.now() - evtLastFetchAt < 30000) { if (cb) cb(EV.lastRank); return;}
+evtLastFetchAt = Date.now();
+fetch(base + "/ranking?token=" + encodeURIComponent(EV.token || ""))
+.then(function (r) { return r.json();})
+.then(function (j) {
+if (j && Array.isArray(j.list)) { EV.lastRank = j; evtSave();}
+if (cb) cb(j);
+})
+.catch(function () { if (cb) cb(null);});
+}
+
+/* ---------- ランキング報酬（終了後・先生承認済みの配分） ---------- */
+function evtClaimRankingReward() {
+evtLoad();
+if (evtPhase()!== "ended") return;
+if (EV.rankClaimed) { renderEvent(); return;}
+if (!evtApiBase()) {
+toast("スコア共有サーバーに接続できていないため、順位を確定できません");
+return;
+}
+evtFetchRanking(function (j) {
+if (!j ||!j.me) { toast("順位を取得できませんでした（接続を確認してください）"); return;}
+var rank = j.me.rankP;
+var participated = (j.me.points > 0 || j.me.best > 0);
+if (!participated) { toast("参加記録がないため、ランキング報酬はありません"); return;}
+if (rank === 1) {
+deliverPresent("gems", 5, "イベント ランキング報酬（第1位）");
+evtGrantTitle(900002);
+} else if (rank <= 3) {
+deliverPresent("gems", 3, "イベント ランキング報酬（第" + rank + "位）");
+} else {
+deliverPresent("gems", 1, "イベント ランキング報酬（参加賞）");
+}
+EV.rankClaimed = true;
+EV.finalRank = rank;
+evtSave();
+if (typeof updateHomeBadges === "function") updateHomeBadges();
+if (typeof saveSoon === "function") saveSoon();
+toast("ランキング報酬をプレゼントボックスへ送りました（第" + rank + "位）");
+evtRefreshBanner();
+renderEvent();
+});
+}
+
+/* ---------- 画面 ---------- */
+function evtEsc(s) {
+return String(s == null? "": s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function evtRemainText() {
+var n = Date.now();
+if (n < EVT_START) {
+var d = Math.ceil((EVT_START - n) / 86400000);
+return "開始まであと " + d + " 日";
+}
+if (n < EVT_END) {
+var ms = EVT_END - n;
+var dd = Math.floor(ms / 86400000), hh = Math.floor(ms % 86400000 / 3600000), mm = Math.floor(ms % 3600000 / 60000);
+return "終了まで あと " + (dd > 0? dd + "日": "") + hh + "時間" + mm + "分";
+}
+return "終了しました";
+}
+function evtRefreshBanner() {
+var b = document.getElementById("evtBanner");
+if (!b) return;
+evtLoad();
+var ph = evtPhase();
+if (ph === "ended" && EV.rankClaimed) { b.style.display = "none"; return;}
+var html;
+if (ph === "pre") html = "【予告】年末マカロンイベント　12/30 15:00 スタート！　イベント曲は Snow halation";
+else if (ph === "live") html = "マカロンイベント開催中！　マカロン ×" + EV.macarons + "／累計 " + EV.points.toLocaleString() + " pt（1/6 14:59 まで）";
+else html = "マカロンイベント結果発表！　ランキング報酬を受け取りましょう";
+b.innerHTML = '<button class="evt-banner-btn" onclick="show(\'event\')">' + evtEsc(html) + "</button>";
+b.style.display = "";
+}
+function evtSetRankTab(t) { evtLoad(); EV.rankTab = t; evtSave(); renderEvent();}
+function evtRankingHtml() {
+var j = EV.lastRank;
+var tab = EV.rankTab || "pts";
+var html = '<div class="evt-tabs">'
++ '<button class="btn' + (tab === "pts"? "": " ghost") + '" onclick="evtSetRankTab(\'pts\')">ポイントランキング</button>'
++ '<button class="btn' + (tab === "score"? "": " ghost") + '" onclick="evtSetRankTab(\'score\')">イベント曲ランキング</button>'
++ '<button class="btn ghost" onclick="evtFetchRanking(function(){ renderEvent(); }, true)">更新</button></div>';
+if (!evtApiBase()) {
+html += '<p class="evt-note">スコア共有サーバーは準備中です。接続後に、みんなの順位がここに表示されます。（自分の記録： 累計 ' + EV.points.toLocaleString() + " pt／ベストスコア " + EV.best.toLocaleString() + "）</p>";
+return html;
+}
+if (!j) {
+html += '<p class="evt-note">まだ順位を取得していません。「更新」を押してください。</p>';
+return html;
+}
+var key = (tab === "pts")? "points": "best";
+var list = (j.list || []).slice().sort(function (a, b2) { return (b2[key] - a[key]) || (b2.points - a.points);});
+if (j.me) {
+html += '<p class="evt-me">あなた（' + evtEsc(j.me.name) + "）： ポイント第 " + j.me.rankP + " 位／イベント曲第 " + j.me.rankS + " 位（参加 " + j.me.total + " 人）</p>";
+} else if (EV.token) {
+html += '<p class="evt-note">あなたの記録はまだサーバーに届いていません。イベント曲を遊ぶと自動で送られます。</p>';
+}
+if (!list.length) { html += '<p class="evt-note">まだ参加者がいません。</p>'; return html;}
+html += '<table class="evt-rank"><tr><th>順位</th><th>名前</th><th>' + (tab === "pts"? "ポイント": "ベストスコア") + "</th></tr>";
+list.forEach(function (row, i) {
+var mine = EV.name && row.name === EV.name;
+html += '<tr' + (mine? ' class="evt-mine"': "") + "><td>" + (i + 1) + "</td><td>" + evtEsc(row.name) + "</td><td>" + (row[key] || 0).toLocaleString() + "</td></tr>";
+});
+html += "</table>";
+return html;
+}
+function renderEvent() {
+var box = document.getElementById("evtBody");
+if (!box) return;
+evtLoad();
+var ph = evtPhase();
+var song = evtSong();
+var html = "";
+html += '<p class="evt-period">2026年12月30日 15:00 〜 2027年1月6日 14:59（7日間）　' + evtRemainText() + "</p>";
+html += '<div class="evt-song">'
++ (song? jacketImgHTML(song, "evt-jacket"): "")
++ '<div class="evt-song-info"><div class="evt-song-title">イベント曲： ' + (song? evtEsc(song.title): "Snow halation") + "</div>"
++ '<div class="evt-note">通常ライブを遊ぶとマカロンが集まります。マカロンを消費してイベント曲を遊ぶと、スコアランクでポイントが入ります。</div></div></div>';
+
+/* 参加登録 */
+if (!EV.token) {
+html += '<div class="evt-card"><h3>参加登録</h3>'
++ '<p class="evt-note">ランキングに表示する名前を登録してください（あとから変更はできません）。</p>'
++ '<div class="evt-form"><input type="text" id="evtNameInput" maxlength="20" placeholder="名前" value="' + evtEsc(EV.name || (typeof P!== "undefined"? P.playerName: "")) + '">'
++ '<input type="text" id="evtPassInput" maxlength="40" placeholder="合言葉（あれば）">'
++ '<button class="btn" onclick="evtRegister()">参加する</button></div>'
++ (evtApiBase()? "": '<p class="evt-note">※ スコア共有サーバーは準備中です。今はローカル参加として登録され、接続後にそのまま反映されます。</p>')
++ "</div>";
+} else {
+html += '<p class="evt-me">参加中： ' + evtEsc(EV.name) + (evtServerReady()? "": "（ローカル参加）") + "</p>";
+}
+
+/* 自分の状況 */
+html += '<div class="evt-card"><h3>あなたの記録</h3>'
++ '<div class="evt-stats"><span>マカロン ×<b>' + EV.macarons + "</b></span>"
++ "<span>累計 <b>" + EV.points.toLocaleString() + "</b> pt</span>"
++ "<span>イベント曲ベスト <b>" + EV.best.toLocaleString() + "</b></span></div></div>";
+
+/* イベント曲を遊ぶ */
+html += '<div class="evt-card"><h3>イベント曲を遊ぶ</h3>';
+if (ph === "pre") html += '<p class="evt-note">12月30日 15:00 の開始をお待ちください。</p>';
+if (ph === "ended") html += '<p class="evt-note">イベントは終了しました。</p>';
+DIFFS.forEach(function (d) {
+var t = EVT_TABLE[d.id];
+if (!t) return;
+var has = song && song.diffs[d.id];
+var can = ph === "live" && has && EV.macarons >= t.cost;
+html += '<div class="evt-diff"><span class="evt-diff-name">' + d.name + "</span>"
++ "<span>消費マカロン ×" + t.cost + "／最大 " + t.pts.S + " pt</span>"
++ '<button class="btn' + (can? "": " ghost") + '"' + (can? "": " disabled") + ' onclick="evtPlay(\'' + d.id + "')\">遊ぶ</button></div>";
+});
+if (ph === "live") html += '<button class="btn sub" onclick="show(\'select\')">通常ライブで集める</button>';
+html += "</div>";
+
+/* ランキング */
+html += '<div class="evt-card"><h3>ランキング</h3>' + evtRankingHtml() + "</div>";
+
+/* 報酬 */
+html += '<div class="evt-card"><h3>報酬</h3><div class="evt-rewards"><b>ポイント到達報酬</b>';
+EVT_MILESTONES.forEach(function (m) {
+var got =!!EV.milestones[m.pt] || EV.points >= m.pt;
+html += '<div class="evt-rw' + (got? " got": "") + '"><span>' + m.pt.toLocaleString() + " pt</span><span>" + rewardTextOf(m) + "</span><span>" + (EV.milestones[m.pt]? "受け取り済み": (EV.points >= m.pt? "到達": "あと " + (m.pt - EV.points).toLocaleString() + " pt")) + "</span></div>";
+});
+html += "<b>ランキング報酬（終了後）</b>"
++ '<div class="evt-rw"><span>1位</span><span>称号「マカロンチャンピオン」＋ラブカストーン ×5</span><span></span></div>'
++ '<div class="evt-rw"><span>2〜3位</span><span>ラブカストーン ×3</span><span></span></div>'
++ '<div class="evt-rw"><span>4位以下・参加者全員</span><span>ラブカストーン ×1（参加賞）</span><span></span></div>';
+if (ph === "ended") {
+if (EV.rankClaimed) html += '<p class="evt-me">ランキング報酬は受け取り済みです（第' + EV.finalRank + "位）。プレゼントボックスを確認してください。</p>";
+else html += '<button class="btn" onclick="evtClaimRankingReward()">ランキング報酬を受け取る</button>';
+}
+html += "</div></div>";
+
+/* 遊び方 */
+html += '<div class="evt-card"><h3>あそびかた</h3><p class="evt-note">'
++ "1. 期間中の通常ライブをクリアすると、難易度とスコアランクでマカロンがもらえます（EASY 基礎4／NORMAL 7／HARD 10／EXPERT 13／MASTER 16、Sランクで満額）。<br>"
++ "2. マカロンを消費してイベント曲「Snow halation」を遊ぶと、スコアランクでポイントが入ります（消費とポイントは難易度ボタンに表示）。<br>"
++ "3. ポイントの累計で到達報酬、終了時の順位でランキング報酬が、プレゼントボックスに届きます。<br>"
++ "4. サーバーに繋がらない時も遊べて、ポイントは接続できた時にまとめて送られます。</p></div>";
+
+box.innerHTML = html;
+if (evtApiBase() && ph !== "pre") {
+var _rankBefore = EV.lastRank ? JSON.stringify(EV.lastRank) : "";
+evtFetchRanking(function (j) {
+if (j && typeof curView !== "undefined" && curView === "event" && JSON.stringify(j) !== _rankBefore) renderEvent();
+});
+}
+}
+function rewardTextOf(m) {
+if (m.kind === "gems") return "ラブカストーン ×" + m.amount;
+if (m.kind === "gold") return m.amount.toLocaleString() + " G";
+if (m.kind === "fpts") return "友情pt ×" + m.amount.toLocaleString();
+if (m.kind === "unit") {
+var c = (typeof UNIT_BY_ID!== "undefined")? UNIT_BY_ID[m.amount]: null;
+return "部員「" + (c? c.name: "SR") + "（" + (c? c.rarity: "SR") + "）」";
+}
+if (m.kind === "title") return "称号「" + (EVT_TITLES[m.amount] || "") + "」";
+return "";
+}
+
+/* 起動時：状態を読み、ホームのバナーを出し、未送信があれば送る */
+try {
+evtLoad();
+evtRefreshBanner();
+if (EV.dirty) evtSubmit();
+setInterval(function () { try { evtRefreshBanner();} catch (e) {}}, 60000);
+} catch (e) {}
 </script>
 </body>
 </html>
