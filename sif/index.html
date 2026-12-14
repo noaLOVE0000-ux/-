@@ -2308,7 +2308,7 @@ var STORY_INDEX = [{"id":1000,"name":"序章 私たち、μ'sです♪ ―2年�
 
 /* ---------- ゲーム全体の状態（このページを開いている間だけ） ---------- */
 var P = {
-  lp:100, lpMax:100, lpNextAt:0, exp:0, rank:1, gems:50, gold:0, fpts:0,
+  lp:100, lpMax:100, lpNextAt:0, exp:0, rank:1, expCurveV2:0, gems:50, gold:0, fpts:0,
   goals:{}, clears:{}, best:{},
   center:0, owned:{}, ownedCards:{}, cardState:{}, diff:"NORMAL", speedLevel:{ EASY:2, NORMAL:4, HARD:6, EXPERT:8, MASTER:9 }, selSong:0,
   playerName:"スクールアイドル見習い", titleId:0, titles:[], achDone:{},
@@ -2492,10 +2492,59 @@ function applySaveData(raw){
     if (typeof v === typeof cur) P[k] = v;
   });
   sanitizeRestoredP();
+  /* EXP曲線の移行：旧仕様（P.exp = 0〜99 の％）で保存されたセーブは、
+     現ランク内の進み具合（割合）を保ったまま本家式の実EXPへ換算する（1回だけ）。 */
+  if (!P.expCurveV2){
+    var oldPct = Math.max(0, Math.min(100, (typeof P.exp === "number" ? P.exp : 0)));
+    P.exp = Math.floor(oldPct / 100 * rankNextExp(P.rank || 1));
+    P.expCurveV2 = 1;
+  }
   if (at > appliedSaveAt) appliedSaveAt = at;
   if (typeof data.view === "string" && data.view) restoredView = data.view;
   return true;
 }
+/* ---------- ランクEXP（本家式） ----------
+   本家のランクアップ必要EXPはクライアントのマスターDBに無く、サーバー側の
+   数値だった。原典資料（atwiki「ランク表」／同表を引いた NPPS4
+   npps4/system/core.py の式）から復元した本家式を使う：
+     base(1) = 11
+     base(r) = round_half_even(base(r-1) + 34.45*r/33)   （r < 34、本家は増加量が不規則な帯）
+     base(r) = floor((8613*(r-16)+125)/250)              （r >= 34、≒ 34.45r - 551）
+     必要EXP(r) = r < 100 ? round_half_even(base(r)/2) : base(r)
+       （2014-07-31 の本家アップデートで Rank 100 未満は必要EXPが半分になった）
+   検証：atwiki コメント欄の実測値と Rank 250→8062 / 502→16744 / 532→17777 /
+   536→17915 が完全一致（537 は実測 17950 に対し式 17949 で、atwiki 自身が
+   明記する ±2 の誤差範囲内）。
+   P.exp は「現ランク内で貯まったEXP」、P.rank が現ランク（本家と同じ持ち方）。
+   ライブの獲得EXPも本家の難易度別値（消費LP 5/10/15/25/25 と対になる
+   12/26/46/83/83。Fandom 各楽曲ページ・Gamerch・スクフェス速報で一致）。 */
+function pyRoundHalfEven(x){
+  var f = Math.floor(x), d = x - f;
+  if (d > 0.5) return f + 1;
+  if (d < 0.5) return f;
+  return (f % 2 === 0) ? f : f + 1;
+}
+var _rankExpBaseMemo = [0, 11];
+function rankExpBase(r){
+  if (r <= 1) return 11;
+  if (_rankExpBaseMemo[r]) return _rankExpBaseMemo[r];
+  var v;
+  if (r < 34) v = pyRoundHalfEven(rankExpBase(r - 1) + 34.45 * r / 33);
+  else v = Math.floor((8613 * (r - 16) + 125) / 250);
+  _rankExpBaseMemo[r] = v;
+  return v;
+}
+function rankNextExp(r){           /* ランク r → r+1 に必要なEXP */
+  if (!r || r < 1) return 0;
+  var b = rankExpBase(r);
+  return r < 100 ? pyRoundHalfEven(b / 2) : b;
+}
+function expProgressPct(){         /* EXPバーの進み具合（%） */
+  var need = rankNextExp(P.rank || 1);
+  if (!need) return 100;
+  return Math.max(0, Math.min(100, (P.exp || 0) / need * 100));
+}
+var LIVE_EXP_BY_DIFF = { EASY:12, NORMAL:26, HARD:46, EXPERT:83, MASTER:83 };
 function loadState(){
   var raw = null;
   try{ raw = localStorage.getItem(SAVE_KEY); }catch(e){}
@@ -2943,8 +2992,9 @@ function renderStatus(){
   $("lpMax").textContent = P.lpMax;
   $("lpFill").style.width = Math.min(100, P.lp / P.lpMax * 100) + "%";
   var ltEl = $("lpTimer"); if (ltEl) ltEl.textContent = lpCountdownText();
-  $("expFill").style.width = P.exp + "%";
-  $("expText").textContent = Math.floor(P.exp) + "%";
+  var epct = expProgressPct();
+  $("expFill").style.width = epct + "%";
+  $("expText").textContent = Math.floor(epct) + "%";
   $("sbRank").textContent = P.rank;
   if ($("sbName")) $("sbName").textContent = P.playerName || "スクールアイドル見習い";
   if ($("sbTitle")){ var tnm = (typeof currentTitleName === "function") ? currentTitleName() : ""; $("sbTitle").textContent = tnm ? "　称号：" + tnm : ""; }
@@ -5393,7 +5443,7 @@ function renderProfile(){
     : "<p>センターが設定されていません。</p>";
   var d = derivedStats();
   var rows = [
-    ["ランク", P.rank + "（EXP " + Math.floor(P.exp) + "%）"],
+    ["ランク", P.rank + "（EXP " + Math.floor(expProgressPct()) + "%）"],
     ["LP", Math.floor(P.lp) + " / " + P.lpMax],
     ["ラブカストーン", P.gems],
     ["合計絆", totalBond().toLocaleString()],
@@ -8420,13 +8470,13 @@ function finishLive(){
   var comboRank = ["―", "S", "A", "B", "C"][cRank] || "―";
   var fullCombo = (counts.BAD + counts.MISS) === 0 && total > 0;
   var allPerfect = counts.PERFECT === total && total > 0;
-  /* 経験値とランク曲線はマスターDBに無い（本家サーバー側）ため従来の暫定規則を維持。
-     ランクアップ時は LP を全回復させる */
-  var expGain = 15 + DIFFS.indexOf(diff) * 6;
+  /* 経験値とランク曲線は本家式（上の rankNextExp）を使う。
+     ランクアップ時は LP を全回復させる（本家仕様） */
+  var expGain = LIVE_EXP_BY_DIFF[diff.id] || 26;
   var prevRank = P.rank;   /* ランクアップ演出の遷移表示用（計算自体は不変） */
   P.exp += expGain;
   var rankedUp = false;
-  while (P.exp >= 100){ P.exp -= 100; P.rank++; rankedUp = true; }
+  while (P.exp >= rankNextExp(P.rank)){ P.exp -= rankNextExp(P.rank); P.rank++; rankedUp = true; }
   if (rankedUp) P.lp = P.lpMax;
   /* 自分のベスト記録（曲×難易度）：ランキング表示用に最良スコア／コンボを保持する */
   if (!P.best || typeof P.best !== "object" || Array.isArray(P.best)) P.best = {};
@@ -8672,7 +8722,7 @@ var EVT_START = Date.parse("2026-12-30T15:00:00+09:00");
 var EVT_END = Date.parse("2027-01-06T15:00:00+09:00"); /* exclusive（表示は 1/6 14:59 まで） */
 var EVT_SONG_TID = 3; /* Snow halation（先生承認 2026-12-15） */
 var EVT_API_BASE = "https://sif-event.dango-love-love.workers.dev"; /* スコア共有 Worker（Cloudflare・2026-12-15 接続）。空＝スコア共有なし（ローカル動作） */
-var EVT_SR_UNIT_ID = 9001; /* 到達報酬SR＝新規カード「μ's 9人集合」（unitId 9001・SR・クール）。先生の指定（2026-12-15）で新規作成 */
+var EVT_SR_UNIT_ID = 9001; /* ランキング報酬SR＝新規カード「μ's 9人集合」（unitId 9001・SR・クール）。先生の指定（2026-12-15）で新規作成。ポイント到達報酬では配らない（先生指示 2026-12-15：SRはランキング1位・2〜3位のみ） */
 /* 本家実数値（event_marathon_live_m、マカロンイベント event_id=4）：
 EASY 消費15 → C1/B5/A10/S20、NORMAL 消費30 → C5/B10/A20/S40、HARD 消費45 → C10/B20/A40/S100。
 EXPERT／MASTER は本家に表が無いため、同じ増加パターンで拡張した値（報告書に明記）：
@@ -8694,10 +8744,8 @@ var EVT_MILESTONES = [
 { pt: 100, kind: "fpts", amount: 500, label: "イベント到達報酬（100pt）"},
 { pt: 300, kind: "gold", amount: 50000, label: "イベント到達報酬（300pt）"},
 { pt: 600, kind: "gems", amount: 1, label: "イベント到達報酬（600pt）"},
-{ pt: 1000, kind: "unit", amount: EVT_SR_UNIT_ID, label: "イベント到達報酬（1,000pt）"},
 { pt: 1500, kind: "gems", amount: 2, label: "イベント到達報酬（1,500pt）"},
 { pt: 2200, kind: "fpts", amount: 1500, label: "イベント到達報酬（2,200pt）"},
-{ pt: 3000, kind: "unit", amount: EVT_SR_UNIT_ID, label: "イベント到達報酬（3,000pt）"},
 { pt: 4000, kind: "gems", amount: 3, label: "イベント到達報酬（4,000pt）"},
 { pt: 5000, kind: "title", amount: 900001, label: "イベント到達報酬（5,000pt）"}
 ];
