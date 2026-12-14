@@ -8900,6 +8900,9 @@ evtScoutUI();
 /* 起動時：状態を読み、ホームのバナーを出し、未送信があれば送る */
 try {
 evtLoad();
+/* 称号ラップ後の再描画：起動時の renderStatus はこのモジュールより先に走るため、
+   イベント称号を付けたまま再読み込みするとホームのステータスバーに出ない。ここで1回描き直す */
+if (typeof renderStatus === "function") renderStatus();
 evtRefreshBanner();
 evtScoutUI();
 evtAutoUI();
