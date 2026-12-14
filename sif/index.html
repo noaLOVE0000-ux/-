@@ -5292,6 +5292,7 @@ function releaseAutoContacts(){
 }
 function autoPlayStep(t){
   if (!G || !G.auto || G.paused || G.over) return;
+  if (typeof evtPhase === "function" && evtPhase() === "live") return; /* イベント期間中はオートプレイ無効 */
   if (!G.autoHeld) G.autoHeld = {};
   /* 離し予約の消化：タップ系は押して少し後、ホールドは終端時刻に離す */
   var keys = Object.keys(G.autoHeld);
@@ -6810,7 +6811,7 @@ function startLive(song, diff, chartData){
     events: null, evIdx: 0, schedTimer: null, t0: 0, audioEl: null, playTimer: null,
     audioStarted: false, audioWaiting: !song.emb, countDone: false, loadTimer: null, _wdClear: null,
     raf: 0, W: 0, H: 0,
-    auto: !!P.autoPlay, autoHeld: {}
+    auto: !!P.autoPlay && !(typeof evtPhase === "function" && evtPhase() === "live"), autoHeld: {} /* イベント期間中はオートプレイ無効（先生指示 2026-12-15） */
   };
   /* ライブのチーム状態：ライフ＝編成9人の体力合計、スコア基礎＝センター特技適用後のチーム属性値 */
   G.maxLife = Math.max(1, teamHpTotal());
@@ -8484,7 +8485,9 @@ html += '<div class="evt-card"><h3>あそびかた</h3><p class="evt-note">'
 + "1. 期間中の通常ライブをクリアすると、難易度とスコアランクでマカロンがもらえます（EASY 基礎4／NORMAL 7／HARD 10／EXPERT 13／MASTER 16、Sランクで満額）。<br>"
 + "2. マカロンを消費してイベント曲「Snow halation」を遊ぶと、スコアランクでポイントが入ります（消費とポイントは難易度ボタンに表示）。<br>"
 + "3. ポイントの累計で到達報酬、終了時の順位でランキング報酬が、プレゼントボックスに届きます。<br>"
-+ "4. サーバーに繋がらない時も遊べて、ポイントは接続できた時にまとめて送られます。</p></div>";
++ "4. サーバーに繋がらない時も遊べて、ポイントは接続できた時にまとめて送られます。<br>"
++ "5. イベント期間中はオートプレイは使えません。<br>"
++ "6. イベント期間中の勧誘はラブカストーン消費のみです（1回 ×5／10連 ×50）。期間が終われば今まで通り無料で回せます。</p></div>";
 
 box.innerHTML = html;
 if (evtApiBase() && ph !== "pre") {
@@ -8506,12 +8509,125 @@ if (m.kind === "title") return "称号「" + (EVT_TITLES[m.amount] || "") + "」
 return "";
 }
 
+
+/* ---------- イベント期間中の追加ルール（先生指示 2026-12-15） ----------
+   1. 開催中はオートプレイ無効：全入口（設定／選曲のスタートバー／ライブ中ボタン／ポーズ画面）を塞ぎ、
+      開催中である旨が分かる表示にする。期間外は今まで通り（保存済みの設定もそのまま残す）。
+   2. 開催中の勧誘はラブカストーン消費のみ：消費数は先生指定の 1回 ×5／10連 ×50
+      （本家の数字と違っても先生の指定が優先）。足りない時は回せず、その旨を表示する。
+   本体関数は包み直し（ラップ）で塞ぐため、期間外の通常時の挙動は変えない。 */
+var EVT_SCOUT_COST1 = 5;   /* 先生指定（2026-12-15）：1回 = ラブカストーン ×5 */
+var EVT_SCOUT_COST10 = 50; /* 先生指定（2026-12-15）：10連 = ラブカストーン ×50 */
+function evtScoutCost(n) { return n === 10 ? EVT_SCOUT_COST10 : EVT_SCOUT_COST1 * n; }
+
+/* オートプレイの表示を期間状態に合わせる（renderAutoUI／renderSettings の後処理） */
+function evtAutoUI() {
+var blocked = evtPhase() === "live";
+var sb = document.getElementById("autoToggleBtn");
+if (sb) {
+if (blocked) { sb.textContent = "オート不可（イベント中）"; sb.classList.remove("goal"); sb.style.opacity = "0.55"; }
+else if (sb.textContent.indexOf("イベント中") >= 0) { sb.style.opacity = ""; if (_evtRenderAutoUIOrig) _evtRenderAutoUIOrig(); }
+else sb.style.opacity = "";
+}
+var lb = document.getElementById("autoLiveBtn");
+if (lb) {
+if (blocked) { lb.textContent = "AUTO OFF"; lb.classList.remove("on"); lb.style.opacity = "0.55"; lb.title = "イベント期間中はオートプレイは使えません"; }
+else { lb.style.opacity = ""; lb.title = "オートプレイのオン・オフ"; }
+}
+var pb = document.getElementById("pauseAutoBtn");
+if (pb) {
+if (blocked) { pb.textContent = "イベント期間中はオートプレイ不可"; pb.style.opacity = "0.55"; }
+else if (pb.textContent.indexOf("イベント期間中") >= 0) { pb.style.opacity = ""; if (_evtRenderAutoUIOrig) _evtRenderAutoUIOrig(); }
+else pb.style.opacity = "";
+}
+var ap = document.getElementById("autoPlayBtns");
+if (ap && blocked && typeof curView !== "undefined" && curView === "settings") {
+ap.innerHTML = '<p style="font-weight:700;font-size:13px;margin:4px 0">イベント期間中はオートプレイは使えません（期間が終われば今まで通り使えます）</p>';
+}
+}
+var _evtRenderAutoUIOrig = null;
+if (typeof renderAutoUI === "function") {
+_evtRenderAutoUIOrig = renderAutoUI;
+renderAutoUI = function () { _evtRenderAutoUIOrig(); evtAutoUI(); };
+}
+if (typeof renderSettings === "function") {
+var _evtRenderSettingsOrig = renderSettings;
+renderSettings = function () { _evtRenderSettingsOrig(); evtAutoUI(); };
+}
+/* オートプレイの入口そのものを塞ぐ（オンにしようとしたら止める） */
+if (typeof setAutoPlay === "function") {
+var _evtSetAutoPlayOrig = setAutoPlay;
+setAutoPlay = function (on) {
+if (on && evtPhase() === "live") {
+toast("イベント期間中はオートプレイは使えません");
+evtAutoUI();
+return;
+}
+_evtSetAutoPlayOrig(on);
+};
+}
+
+/* 勧誘ボタンの表示を期間状態に合わせる */
+function evtScoutUI() {
+var live = evtPhase() === "live";
+function setLabel(id, label) { var b = document.getElementById(id); if (b) b.textContent = label; }
+if (live) {
+setLabel("gachaBtn1", "ラブカストーン×5で1回勧誘");
+setLabel("gachaBtn10", "ラブカストーン×50で10連勧誘");
+setLabel("mobBtn1", "ラブカストーン×5で1回勧誘");
+setLabel("mobBtn10", "ラブカストーン×50で10連勧誘");
+} else {
+setLabel("gachaBtn1", "無料で1回勧誘");
+setLabel("gachaBtn10", "無料で10連勧誘");
+setLabel("mobBtn1", "無料で1回勧誘");
+setLabel("mobBtn10", "無料で10連勧誘");
+}
+var view = document.getElementById("view-gacha");
+var note = document.getElementById("evtScoutNote");
+if (view && !note) {
+note = document.createElement("p");
+note.id = "evtScoutNote";
+note.className = "sec-sub";
+var panel = view.querySelector(".gacha-panel");
+if (panel) view.insertBefore(note, panel);
+}
+if (note) {
+note.style.display = live ? "" : "none";
+if (live) note.textContent = "【イベント期間中のルール】勧誘はラブカストーンでしか回せません（1回 ×5／10連 ×50）。所持ラブカストーン：" + ((typeof P !== "undefined") ? P.gems : 0);
+}
+}
+if (typeof renderGachaCount === "function") {
+var _evtRenderGachaCountOrig = renderGachaCount;
+renderGachaCount = function () { _evtRenderGachaCountOrig(); evtScoutUI(); };
+}
+/* 勧誘の実行を塞ぐ：期間中はストーンを消費できた時だけ回せる */
+if (typeof runGacha === "function") {
+var _evtRunGachaOrig = runGacha;
+runGacha = function (kind, n) {
+if (evtPhase() === "live") {
+var cost = evtScoutCost(n);
+if (typeof P === "undefined" || P.gems < cost) {
+toast("ラブカストーンが足りません（イベント期間中の勧誘にはラブカストーン ×" + cost + " が必要です）");
+evtScoutUI();
+return;
+}
+P.gems -= cost;
+if (typeof renderStatus === "function") renderStatus();
+if (typeof saveState === "function") saveState();
+}
+_evtRunGachaOrig(kind, n);
+evtScoutUI();
+};
+}
+
 /* 起動時：状態を読み、ホームのバナーを出し、未送信があれば送る */
 try {
 evtLoad();
 evtRefreshBanner();
+evtScoutUI();
+evtAutoUI();
 if (EV.dirty) evtSubmit();
-setInterval(function () { try { evtRefreshBanner();} catch (e) {}}, 60000);
+setInterval(function () { try { evtRefreshBanner(); evtScoutUI(); evtAutoUI(); } catch (e) {}}, 60000);
 } catch (e) {}
 </script>
 </body>
