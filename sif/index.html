@@ -9985,6 +9985,121 @@ if (typeof renderUnit === "function"){
 }
 try { renderAutoFormationPanel(); } catch (e) {}
 </script>
+<script>
+/* ================================================================
+無料勧誘の間隔制限（先生指示 2026-12-15 07:38／07:39）
+- 2026-12-16 00:00（JST）から、無料の勧誘に間隔を付ける。
+無料10連＝1時間に1回まで（1日最大24回）／無料1回＝15分に1回まで。
+10連と1回はそれぞれ別の時計で数える。どの勧誘（特待生／通常／
+サポート）でも、無料で回す分は同じ時計を共有する。
+- 開始前（〜2026-12-15 23:59 JST）は現行どおり無制限で、開始前の
+利用は記録しない（0時をまたいでも、開始後の最初の1回はすぐ引ける）。
+- イベント期間中は勧誘そのものがラブカストーン消費のみ（無料では
+回せない）ため、この制限は「無料で回せる時」だけに効く。ストーン
+消費の勧誘は間隔の対象外で、時刻の記録もしない。
+＝2つの規則は「無料の時」と「有料の時」で重ならず、矛盾しない。
+- 最後に無料で引いた時刻は localStorage の専用キーに残し、
+再読み込みしても残り時間が正しく続くようにする。
+- 残り時間は勧誘画面の注記とボタンの文面に出し、1秒ごとに更新する。
+================================================================ */
+var FREE_CD_START = Date.parse("2026-12-16T00:00:00+09:00");
+var FREE_CD_MS_10 = 60 * 60 * 1000; /* 無料10連：1時間に1回まで */
+var FREE_CD_MS_1 = 15 * 60 * 1000; /* 無料1回：15分に1回まで */
+var FREE_CD_KEY = "sif_free_cd_v1";
+var FREE_CD = { f1: 0, f10: 0};
+try {
+var _fcdRaw = localStorage.getItem(FREE_CD_KEY);
+if (_fcdRaw) {
+var _fcdObj = JSON.parse(_fcdRaw);
+if (_fcdObj) {
+if (typeof _fcdObj.f1 === "number" && isFinite(_fcdObj.f1)) FREE_CD.f1 = _fcdObj.f1;
+if (typeof _fcdObj.f10 === "number" && isFinite(_fcdObj.f10)) FREE_CD.f10 = _fcdObj.f10;
+}
+}
+} catch (e) {}
+function freeCdSave() {
+try { localStorage.setItem(FREE_CD_KEY, JSON.stringify(FREE_CD));} catch (e) {}
+}
+function freeCdActive() { return Date.now() >= FREE_CD_START;}
+function freeCdRemain(n) {
+if (!freeCdActive()) return 0;
+var last = n === 10? FREE_CD.f10: FREE_CD.f1;
+if (!last) return 0;
+var r = last + (n === 10? FREE_CD_MS_10: FREE_CD_MS_1) - Date.now();
+return r > 0? r: 0;
+}
+function freeCdFmt(ms) {
+var s = Math.ceil(ms / 1000);
+var m = Math.floor(s / 60);
+var ss = s % 60;
+return (m < 10? "0": "") + m + ":" + (ss < 10? "0": "") + ss;
+}
+function freeCdPaid() {
+return (typeof evtPhase === "function" && evtPhase() === "live");
+}
+function freeCdUI() {
+var view = document.getElementById("view-gacha");
+if (!view) return;
+var showNote = freeCdActive() &&!freeCdPaid();
+var note = document.getElementById("freeCdNote");
+if (showNote &&!note) {
+note = document.createElement("p");
+note.id = "freeCdNote";
+note.className = "sec-sub";
+var panel = view.querySelector(".gacha-panel");
+if (panel) view.insertBefore(note, panel); else view.appendChild(note);
+}
+if (note) {
+note.style.display = showNote? "": "none";
+if (showNote) {
+var r1 = freeCdRemain(1), r10 = freeCdRemain(10);
+note.textContent = "1回："
++ (r1 > 0? "あと " + freeCdFmt(r1) + " で引けます": "引けます")
++ " ／ 10連："
++ (r10 > 0? "あと " + freeCdFmt(r10) + " で引けます": "引けます")
++ "（1回は15分に1回・10連は1時間に1回まで）";
+}
+}
+/* ボタンの文面：無料の時だけ、間隔中は残り時間を添える。
+イベント期間中（有料の時）の文面はイベント側の表示に任せ、触らない。 */
+if (!freeCdPaid()) {
+var r1b = freeCdRemain(1), r10b = freeCdRemain(10);
+function setBtn(id, base, rem) {
+var b = document.getElementById(id);
+if (b) b.textContent = rem > 0? base + "（あと" + freeCdFmt(rem) + "）": base;
+}
+setBtn("gachaBtn1", "無料で1回勧誘", r1b);
+setBtn("mobBtn1", "無料で1回勧誘", r1b);
+setBtn("supBtn1", "無料で1回勧誘", r1b);
+setBtn("gachaBtn10", "無料で10連勧誘", r10b);
+setBtn("mobBtn10", "無料で10連勧誘", r10b);
+setBtn("supBtn10", "無料で10連勧誘", r10b);
+}
+}
+/* 勧誘の実行を塞ぐ：無料の時だけ間隔を判定し、引けたら時刻を記録する。
+有料（イベント期間中・ストーン消費）の勧誘はそのまま通す。 */
+if (typeof runGacha === "function") {
+var _freeCdRunGachaPrev = runGacha;
+runGacha = function (kind, n) {
+if (!freeCdPaid() && freeCdActive()) {
+var rem = freeCdRemain(n);
+if (rem > 0) {
+toast("無料" + (n === 10? "10連": "1回") + "勧誘はあと " + freeCdFmt(rem) + " で引けます");
+freeCdUI();
+return;
+}
+}
+_freeCdRunGachaPrev(kind, n);
+if (!freeCdPaid() && freeCdActive()) {
+if (n === 10) FREE_CD.f10 = Date.now(); else FREE_CD.f1 = Date.now();
+freeCdSave();
+freeCdUI();
+}
+};
+}
+try { freeCdUI();} catch (e) {}
+setInterval(function () { try { freeCdUI();} catch (e) {}}, 1000);
+</script>
 </body>
 
 </html>
