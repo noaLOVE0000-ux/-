@@ -1493,9 +1493,10 @@
         <!-- ユニット -->
         <section id="view-unit" class="view">
           <h2 class="sec-title">ユニット編成</h2>
-          <p class="sec-sub">編成は所持カードから9枚を選ぶ方式です。スロットをタップすると下にそのカードの情報が出ます。「入れ替える」で所持カードから選んで差し替えでき、「詳細を見る」からレッスン・覚醒も行えます。センターのカードはホーム画面とライブの真ん中のレーンに登場します。ユニットは複数保存でき、タブで切り替えられます。名前の変更、追加、削除もできます（最低1つは残ります）。ライブやホームのセンターは、選択中のユニットに従います。</p>
+          <p class="sec-sub">編成は所持カードから9枚を選ぶ方式です。スロットをタップすると下にそのカードの情報が出ます。「入れ替える」で所持カードから選んで差し替えでき、「詳細を見る」からレッスン・覚醒も行えます。センターのカードはホーム画面とライブの真ん中のレーンに登場します。ユニットは複数保存でき、タブで切り替えられます。名前の変更、追加、削除もできます（最低1つは残ります）。ライブやホームのセンターは、選択中のユニットに従います。「一括編成」を使うと、属性パワーの高い9枚や、同じグループのメンバーだけで自動で組むこともできます。</p>
           <div id="unitBar"></div>
           <div class="formation" id="formation"></div>
+          <div class="home-panel" id="unitAuto"></div>
           <div class="home-panel" id="unitTotals"></div>
           <div class="home-panel" id="unitDetail"></div>
         </section>
@@ -9840,5 +9841,150 @@ try {
   setInterval(function () { try { srkFlush(); } catch (e) {} }, 60000);
 } catch (e) {}
 </script>
+<style>
+.af-row{ display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; align-items:center; }
+.af-lab{ font-size:12px; font-weight:800; color:var(--ink-soft); min-width:74px; }
+.af-note{ font-size:12px; color:var(--ink-soft); font-weight:700; margin-top:8px; line-height:1.6; }
+</style>
+<script>
+/* ================================================================
+一括編成（おすすめ編成）（先生指示 2026-12-15）
+ユニット編成に、本家のような編成の助けを入れる。
+- 属性パワー編成：スマイル／ピュア／クールそれぞれ、現在のレベル・
+  覚醒状態でのその属性パワーが高い順に、所持カードから9枚を組む。
+  総合力（3属性の合計）順も用意する。
+- グループ編成：μ's／Aqours は9人のメンバーから1人1枚ずつ、その
+  メンバーの一番強いカードを選んで組む。サブユニット（Printemps／
+  BiBi／lily white／CYaRon！／AZALEA／Guilty Kiss）は、そのグループの
+  メンバーのカードだけで9枚を組む（強い順）。
+- センターは、その9枚の中でセンター特技込みの編成合計が一番大きく
+  なるカードを自動で置く（編成に一番合うカードがセンター、という
+  本家の流儀）。属性編成ではその属性の合計、グループ編成では総合計で
+  判定する。
+- 同じカードの複製は、種類の異なるカードを優先して組み、9枚に
+  足りない時だけ所持枚数の範囲で使う。サポートメンバー（ユニット
+  強化の素材）は編成対象に含めない。
+- 反映先は選択中のユニットで、保存は今の仕組み（commitUnit）を使う。
+  手動の入れ替え・センター変更は今までどおり使える。
+================================================================ */
+function afOwnedCards(){
+  return CARDS.filter(function(c){ return (P.ownedCards[c.key] || 0) > 0 && !c.support; });
+}
+function afScore(card, mode){
+  if (mode === "total") return statAt(card, "smile") + statAt(card, "pure") + statAt(card, "cool");
+  return statAt(card, mode);
+}
+function afSortDesc(list, mode){
+  return list.slice().sort(function(a, b){
+    var d = afScore(b, mode) - afScore(a, mode);
+    if (d) return d;
+    var rd = (RAR_SORT[b.rarity] || 0) - (RAR_SORT[a.rarity] || 0);
+    if (rd) return rd;
+    return a.unitId - b.unitId;
+  });
+}
+/* picked（種類の異なるカードの列）を、候補の強い順に複製で9枚まで埋める。
+   所持枚数を超える複製は入れない。 */
+function afFillCopies(picked, sortedCands){
+  var out = picked.slice();
+  var used = {};
+  out.forEach(function(c){ used[c.key] = (used[c.key] || 0) + 1; });
+  for (var i = 0; i < sortedCands.length && out.length < 9; i++){
+    var c = sortedCands[i];
+    var owned = P.ownedCards[c.key] || 0;
+    while ((used[c.key] || 0) < owned && out.length < 9){
+      out.push(c);
+      used[c.key] = (used[c.key] || 0) + 1;
+    }
+  }
+  return out;
+}
+function afApply(picked, mode, doneMsg){
+  var keys = picked.map(function(c){ return c.key; });
+  var bestIdx = 0, bestVal = -1;
+  for (var i = 0; i < keys.length; i++){
+    P.formation = keys; P.centerSlot = i;
+    var t = teamTotals(null);
+    var v = (mode === "smile" || mode === "pure" || mode === "cool")
+      ? t[mode] : (t.smile + t.pure + t.cool);
+    if (v > bestVal){ bestVal = v; bestIdx = i; }
+  }
+  P.formation = keys.slice();
+  P.centerSlot = bestIdx;
+  selSlot = bestIdx;
+  commitUnit();
+  renderUnit(); renderStatus();
+  var cc = picked[bestIdx];
+  toast(doneMsg + "（センター：" + (cc ? cc.name : "") + "）");
+}
+function autoFormationAttr(mode){
+  var cand = afOwnedCards();
+  var copies = 0;
+  cand.forEach(function(c){ copies += P.ownedCards[c.key] || 0; });
+  if (copies < 9){ toast("所持カードが9枚未満のため、一括編成できません"); return; }
+  var sorted = afSortDesc(cand, mode);
+  var picked = sorted.slice(0, 9);
+  if (picked.length < 9) picked = afFillCopies(picked, sorted);
+  if (picked.length < 9){ toast("所持カードが9枚未満のため、一括編成できません"); return; }
+  var label = mode === "total" ? "総合力の高い9枚" : (ATTR_JP[mode] + "パワーの高い9枚");
+  afApply(picked, mode, label + "で編成しました");
+}
+function autoFormationGroup(tag){
+  var gname = TAG_NAMES[tag] || "グループ";
+  var cand = afOwnedCards().filter(function(c){
+    return cardTags(c).map(String).indexOf(String(tag)) >= 0;
+  });
+  var sorted = afSortDesc(cand, "total");
+  var picked = [];
+  var members = [];
+  cand.forEach(function(c){ if (members.indexOf(c.name) < 0) members.push(c.name); });
+  if (members.length >= 9){
+    /* μ's／Aqours：メンバー全員から1人1枚ずつ、そのメンバーの最良のカード */
+    members.forEach(function(mn){
+      for (var i = 0; i < sorted.length; i++){
+        if (sorted[i].name === mn){ picked.push(sorted[i]); break; }
+      }
+    });
+    picked = picked.slice(0, 9);
+  }
+  if (picked.length < 9){
+    sorted.forEach(function(c){
+      if (picked.length < 9 && picked.indexOf(c) < 0) picked.push(c);
+    });
+  }
+  if (picked.length < 9) picked = afFillCopies(picked, sorted);
+  if (picked.length < 9){ toast(gname + "の所持カードが9枚そろっていません"); return; }
+  afApply(picked, "total", gname + "のメンバーで編成しました");
+}
+function renderAutoFormationPanel(){
+  var el = document.getElementById("unitAuto");
+  if (!el) return;
+  function btn(label, fn){ return '<button class="btn sub" onclick="' + fn + '">' + label + '</button>'; }
+  el.innerHTML = "<h3>一括編成（おすすめ編成）</h3>"
+    + '<div class="af-row"><span class="af-lab">属性パワー</span>'
+    + btn("スマイル", "autoFormationAttr('smile')")
+    + btn("ピュア", "autoFormationAttr('pure')")
+    + btn("クール", "autoFormationAttr('cool')")
+    + btn("総合力", "autoFormationAttr('total')")
+    + "</div>"
+    + '<div class="af-row"><span class="af-lab">グループ</span>'
+    + btn("μ's", "autoFormationGroup('4')")
+    + btn("Aqours", "autoFormationGroup('5')")
+    + btn("Printemps", "autoFormationGroup('6')")
+    + btn("BiBi", "autoFormationGroup('8')")
+    + btn("lily white", "autoFormationGroup('7')")
+    + btn("CYaRon！", "autoFormationGroup('9')")
+    + btn("AZALEA", "autoFormationGroup('10')")
+    + btn("Guilty Kiss", "autoFormationGroup('11')")
+    + "</div>"
+    + '<p class="af-note">所持カードの中から自動で9枚を組み、選択中のユニットに反映します（そのまま保存されます）。センターは、その編成で一番合うカードが自動で選ばれます。残したい編成がある時は、先に「＋ ユニットを追加」で別のユニットに組むのがおすすめです。</p>';
+}
+if (typeof renderUnit === "function"){
+  var _afRenderUnitOrig = renderUnit;
+  renderUnit = function(){ _afRenderUnitOrig(); renderAutoFormationPanel(); };
+}
+try { renderAutoFormationPanel(); } catch (e) {}
+</script>
 </body>
+
 </html>
