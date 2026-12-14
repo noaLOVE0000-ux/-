@@ -1032,6 +1032,11 @@
     #fcOverlay.show{ display:flex; }
     #fcOverlay img{ width:min(78%,560px); height:auto; filter:drop-shadow(0 6px 22px rgba(0,0,0,.45)); animation:fcPop .45s cubic-bezier(.2,1.4,.4,1) both; }
     #fcOverlay .fc-text{ font-weight:900; font-size:min(11vw,64px); letter-spacing:.04em; background:linear-gradient(90deg,#ff5e8a,#ffb52e,#f7e733,#37c978,#39b6ff,#8a6ff0,#ff5e8a); -webkit-background-clip:text; background-clip:text; color:transparent; -webkit-text-stroke:2px rgba(255,255,255,.9); filter:drop-shadow(0 4px 0 rgba(255,255,255,.85)) drop-shadow(0 8px 20px rgba(0,0,0,.4)); animation:fcPop .45s cubic-bezier(.2,1.4,.4,1) both; }
+    #rankupOverlay{ position:absolute; inset:0; z-index:9; display:none; align-items:center; justify-content:center; flex-direction:column; background:rgba(18,10,42,.45); }
+    #rankupOverlay.show{ display:flex; }
+    #rankupOverlay .ru-title{ font-weight:900; font-size:min(11vw,64px); letter-spacing:.04em; color:#ffb52e; -webkit-text-stroke:2px rgba(255,255,255,.9); filter:drop-shadow(0 4px 0 rgba(255,255,255,.85)) drop-shadow(0 8px 20px rgba(0,0,0,.4)); animation:fcPop .45s cubic-bezier(.2,1.4,.4,1) both; }
+    #rankupOverlay .ru-sub{ margin-top:10px; font-weight:900; font-size:min(5.4vw,28px); color:#fff; text-shadow:0 2px 8px rgba(0,0,0,.55); animation:fcPop .45s .1s cubic-bezier(.2,1.4,.4,1) both; }
+    #rankupOverlay .ru-lp{ margin-top:6px; font-weight:800; font-size:min(4.6vw,22px); color:#ffe9f3; text-shadow:0 2px 8px rgba(0,0,0,.55); animation:fcPop .45s .18s cubic-bezier(.2,1.4,.4,1) both; }
     @keyframes fcPop{ 0%{ transform:scale(.4); opacity:0; } 100%{ transform:scale(1); opacity:1; } }
     #gachaFx, #awakenFx{ position:absolute; inset:0; z-index:130; display:none; overflow:hidden; }
     #gachaFx.show, #awakenFx.show{ display:block; }
@@ -1558,6 +1563,7 @@
             <div id="skillFxText" aria-hidden="true"><span class="fx-icon">♪</span><span id="skillFxLabel"></span></div>
             <div id="countOverlay"><img id="countJacket" alt=""><div id="countNum">3</div><div id="countSong" style="font-weight:800"></div></div>
             <div id="fcOverlay"><img id="fcImg" alt="ALL PERFECT"><div class="fc-text" id="fcText" style="display:none">FULL COMBO</div></div>
+            <div id="rankupOverlay"><div class="ru-title">RANK UP!</div><div class="ru-sub" id="ruRankLine"></div><div class="ru-lp">LPが全回復しました</div></div>
             <div id="pauseOverlay">
               <div class="ov-title">一時停止中</div>
               <div class="ov-btns">
@@ -1622,8 +1628,16 @@
         </section>
         <!-- イベント（年末マカロン） -->
         <style>
-          #evtBanner{ margin:0 0 10px; }
+          #evtBanner{ margin:0; }
           .evt-banner-btn{ width:100%; min-height:44px; border:none; border-radius:12px; background:linear-gradient(90deg,#ff7ba3,#ffb62e); color:#fff; font-weight:800; font-size:14px; padding:10px 12px; box-shadow:0 2px 8px rgba(0,0,0,.18); cursor:pointer; }
+          /* ホームのイベントバナーは画面右下（フッターの上）に固定表示する
+             （先生の指示 2026-12-15：左上では立ち絵の顔が隠れるため右下へ）。
+             容器 #evtBanner は元の位置に残してグリッド配置と吹き出し逃がしの
+             条件（:has）を変えず、ボタンだけを右下へ逃がす。幅は立ち絵の実
+             ピクセル（全navi実測で下半身の右端は最大でも画面幅の約65%）に
+             被らないよう抑え、フッターとは --ftrH 分だけ離す。 */
+          #view-home.active > #evtBanner{ z-index:6; }
+          #evtBanner .evt-banner-btn{ position:fixed; right:10px; bottom:calc(var(--ftrH,51px) + 10px); width:min(264px,30vw); font-size:13px; padding:9px 10px; }
           .evt-card{ background:#fff; border-radius:14px; padding:12px 14px; margin:0 0 12px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
           .evt-card h3{ margin:0 0 8px; font-size:15px; }
           .evt-period{ font-weight:700; color:var(--ink-soft); margin:2px 0 10px; padding:0 14px; font-size:14px; line-height:1.55; }
@@ -8369,6 +8383,29 @@ function showFcApOverlay(allPerfect, fullCombo, done){
   ov.onclick = close;
   return true;
 }
+/* ランクアップ演出：リザルト画面の前に大表示する（RANK UP!／ランクの遷移／
+   LPが全回復したこと）。約2.1秒表示・タップでスキップ、その後リザルトへ
+   （FC／AP演出と同じ流儀・同じ受け渡し）。ランクが上がっていない時は出ない。
+   経験値とランクの計算自体は finishLive 側の従来規則のまま変えていない。
+   先生の報告 2026-12-15：演出が無く、ランクアップ時の LP 全回復が
+   「LPが勝手に回復した欠損」に見えたことが問題の本体だった。 */
+function showRankupOverlay(prevRank, newRank, done){
+  var ov = $("rankupOverlay"); if (!ov) return false;
+  var line = $("ruRankLine");
+  if (line) line.textContent = "ランク " + prevRank + " → " + newRank;
+  ov.classList.add("show");
+  var finished = false, tm = null;
+  function close(){
+    if (finished) return; finished = true;
+    if (tm) clearTimeout(tm);
+    ov.classList.remove("show");
+    ov.onclick = null;
+    done();
+  }
+  tm = setTimeout(close, 2100);
+  ov.onclick = close;
+  return true;
+}
 function finishLive(){
   if (!G || G.over) return;
   G.over = true; G.finished = true;
@@ -8386,6 +8423,7 @@ function finishLive(){
   /* 経験値とランク曲線はマスターDBに無い（本家サーバー側）ため従来の暫定規則を維持。
      ランクアップ時は LP を全回復させる */
   var expGain = 15 + DIFFS.indexOf(diff) * 6;
+  var prevRank = P.rank;   /* ランクアップ演出の遷移表示用（計算自体は不変） */
   P.exp += expGain;
   var rankedUp = false;
   while (P.exp >= 100){ P.exp -= 100; P.rank++; rankedUp = true; }
@@ -8436,10 +8474,15 @@ function finishLive(){
     show("result");
     renderResultCenter();
   };
-  if (!showFcApOverlay(allPerfect, fullCombo, toResult)){
+  /* ランクアップ時は、リザルトへ進む前に専用演出を挟む */
+  var toResultRu = function(){
+    if (rankedUp && showRankupOverlay(prevRank, P.rank, toResult)) return;
+    toResult();
+  };
+  if (!showFcApOverlay(allPerfect, fullCombo, toResultRu)){
     if (holdMs && holdMs > 0){
-      resultHoldTimer = setTimeout(function(){ resultHoldTimer = null; toResult(); }, Math.round(holdMs));
-    } else toResult();
+      resultHoldTimer = setTimeout(function(){ resultHoldTimer = null; toResultRu(); }, Math.round(holdMs));
+    } else toResultRu();
   }
 }
 var feverBadgeDone = false;
