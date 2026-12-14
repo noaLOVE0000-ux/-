@@ -461,8 +461,22 @@
          立ち絵はステージ下端に立ち、メッセージボックスが下半身に重なる
          （本家の重なり：立ち絵はボックスの後ろ）。 */
       #dlgBox{ display:none; margin:10px 0 0; flex:1 1 auto; min-height:0; position:relative; }
-      #dlgBox.show{ display:block; }
-      #dlgStage{ position:absolute; inset:0; z-index:1; border-radius:18px; background:linear-gradient(180deg,#8fd8ff,#ffc7dd); display:flex; align-items:flex-end; justify-content:center; overflow:hidden; }
+      /* 会話中は本家と同じく画面全体を舞台にする（ステータスバーや下部ナビの上にも広げる）。
+         これをしないと残り高さが小さく、立ち絵が頭だけしか見えなかった。
+         縦持ち回転（#rot に transform）時は fixed が #rot 基準になるため、回転後の画面全体に合う */
+      #dlgBox.show{ display:block; position:fixed; inset:0; z-index:90; margin:0; background:#000; }
+      #dlgStage{ position:absolute; inset:0; z-index:1; background:linear-gradient(180deg,#8fd8ff,#ffc7dd); display:flex; align-items:flex-end; justify-content:center; overflow:hidden; }
+      /* 本家の背景（その話で指定された背景そのもの）をステージ全面に敷く */
+      #dlgBg{ position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:0; display:none; }
+      #dlgBg.on{ display:block; }
+      #dlgChara{ position:absolute; inset:0; z-index:1; display:flex; align-items:flex-end; justify-content:center; }
+      /* オート／スキップ（本家の会話画面にある操作） */
+      #dlgCtrls{ position:absolute; top:10px; right:10px; z-index:7; display:flex; gap:8px; }
+      #dlgCtrls button{
+        font:inherit; font-weight:800; font-size:13px; color:#fff; background:rgba(30,24,60,.72);
+        border:2px solid rgba(255,255,255,.65); border-radius:999px; padding:7px 16px; min-height:40px; cursor:pointer;
+      }
+      #dlgCtrls button.on{ background:var(--pink); border-color:#fff; }
       #dlgStage img.tachie{ position:absolute; bottom:0; height:100%; width:auto; transform:translateX(-50%); }
       #dlgStage svg{ width:170px; height:170px; }
       /* ステージは dlgBox 全面に広がるため、低さに合わせた縮小はしない
@@ -1243,6 +1257,7 @@
     .cf-starbadge .cf-star{ position:absolute; inset:0; font-size:44px; line-height:44px; text-align:center; color:#ffb62e; text-shadow:0 2px 0 #d98a00, 0 3px 8px rgba(120,70,0,.45); }
     .cf-starbadge #cfStarNum{ position:relative; z-index:1; font-size:15px; color:#5b3a00; margin-top:3px; text-shadow:0 1px 0 rgba(255,255,255,.6); }
     .cf-attricon{ width:34px; height:34px; flex:0 0 auto; display:none; }
+    .cf-attrlabel{ flex:0 0 auto; display:none; font-size:11px; font-weight:800; color:#fff; border-radius:999px; padding:3px 8px; white-space:nowrap; text-shadow:0 1px 2px rgba(0,0,0,.25); box-shadow:0 2px 0 rgba(20,90,55,.35); }
     #view-select #sbJacket{ width:40px; height:40px; border-radius:9px; }
     #view-select #startBar .sb-title{ flex:1 1 auto; min-width:0; color:#fff; }
     #view-select #sbSongTitle{ display:block; font-size:16px; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-shadow:0 1px 3px rgba(10,70,40,.5); }
@@ -1448,7 +1463,8 @@
           <div id="storyEps"></div>
           <div id="sideStoryBox"></div>
           <div id="dlgBox">
-            <div id="dlgStage"></div>
+            <div id="dlgStage"><img id="dlgBg" alt="" onerror="this.classList.remove('on')"><div id="dlgChara"></div></div>
+            <div id="dlgCtrls"><button id="dlgAuto" type="button">オート</button><button id="dlgSkip" type="button">スキップ</button></div>
             <button id="dlgText"><span class="dname" id="dlgName"></span><span class="dline" id="dlgLine"></span><span class="dnext">▼ タップで進む</span></button>
           </div>
         </section>
@@ -1481,6 +1497,7 @@
             <button type="button" class="cf-infobtn" id="rankBtn">ランキング</button>
             <span class="cf-starbadge" id="cfStarBadge" title="難易度"><span class="cf-star">★</span><span id="cfStarNum">-</span></span>
             <img id="cfAttrIcon" class="cf-attricon" alt="">
+            <span id="cfAttrLabel" class="cf-attrlabel"></span>
             <img id="sbJacket" alt="" onerror="this.style.display='none'">
             <div class="sb-title"><span id="sbSongTitle"></span><span id="pvChip" class="pv-chip" style="display:none">♪ 試聴中</span><span id="cfCredits"></span><small id="sbSongInfo"></small></div>
             <span class="cf-lp">消費LP: <b id="cfLpNum">-</b></span>
@@ -1685,12 +1702,13 @@
           .evt-rank{ width:100%; border-collapse:collapse; font-size:13px; }
           .evt-rank th, .evt-rank td{ padding:5px 6px; border-bottom:1px solid #f3e2ea; text-align:left; }
           .evt-rank td:last-child, .evt-rank th:last-child{ text-align:right; }
-          .evt-rank td:nth-child(2){ overflow-wrap:anywhere; }
+          .evt-rank td:nth-child(3){ overflow-wrap:anywhere; }
           .evt-mine{ background:#fff0f5; font-weight:800; }
           .evt-rank td.evt-pts{ text-align:right; }
-          .evt-rank td.evt-ricon, .evt-rank th.evt-ricon{ text-align:right; width:42px; }
+          .evt-rank td.evt-ricon, .evt-rank th.evt-ricon{ width:42px; }
           .rk-icon{ width:34px; height:34px; border-radius:50%; object-fit:cover; display:inline-block; vertical-align:middle; background:#f7e3ec; }
           .rk-noicon{ display:inline-block; width:34px; height:34px; vertical-align:middle; }
+          .rk-title{ display:block; font-size:11px; font-weight:700; color:var(--ink-soft); }
           .evt-rw{ display:flex; gap:10px; padding:5px 0; border-top:1px solid #f3e2ea; font-size:13px; }
           .evt-rw span:first-child{ min-width:76px; font-weight:800; }
           .evt-rw span:nth-child(2){ flex:1; min-width:0; }
@@ -3571,13 +3589,26 @@ function updateCfInfo(){
   var credEl = $("cfCredits");
   if (cred.length){ credEl.textContent = cred.join("　"); credEl.style.display = "block"; }
   else credEl.style.display = "none";
-  /* 属性アイコン（本家アイコン素材） */
+  /* 属性アイコン（本家アイコン素材）＋属性名ラベル（2026-12-15 先生の指示で表示化）。
+     以前は style.display を "" に戻すだけで、CSS の .cf-attricon{display:none} が
+     勝ってしまい、素材も alt も入っているのにアイコンが一切見えなかった。
+     ここでは表示を明示し、属性色のラベルも曲名のそばに一緒に出す */
   var ai = $("cfAttrIcon");
   var attrFile = s2.attr === "スマイル" ? "Common_Icon_AttrSmile-02_Base-01.png"
     : (s2.attr === "ピュア" ? "Common_Icon_AttrPure-02_Base-01.png"
     : (s2.attr === "クール" ? "Common_Icon_AttrCool-02_Base-01.png" : ""));
-  if (attrFile){ ai.src = "assets/" + attrFile; ai.alt = s2.attr; ai.style.display = ""; }
-  else ai.style.display = "none";
+  var al = $("cfAttrLabel");
+  if (attrFile){
+    ai.src = "assets/" + attrFile; ai.alt = s2.attr; ai.style.display = "block";
+    if (al){
+      al.textContent = s2.attr;
+      al.style.background = s2.attr === "スマイル" ? "#ff5e8a" : (s2.attr === "ピュア" ? "#37c978" : "#39b6ff");
+      al.style.display = "inline-block";
+    }
+  } else {
+    ai.style.display = "none";
+    if (al) al.style.display = "none";
+  }
   var starNum = $("cfStarNum"), lpNum = $("cfLpNum");
   var best = (P.best && P.best[s2.id + "/" + P.diff]) || null;
   var bestPart = best ? " ・ ベスト スコア " + best.score.toLocaleString() + "／コンボ " + best.combo : "";
@@ -5114,6 +5145,7 @@ function startStoryEp(ch, sc){
     data.scenarios.forEach(function(s){ if (s.scenario_id === sc.id) found = s; });
     if (!found){ toast("その話が見つかりませんでした"); return; }
     storyLines = found.lines; storyLineIdx = 0; storyEpTitle = ch.name + " " + sc.title;
+    storyBgArr = storyBgArrFor(sc.id, found.lines); storyBgId = -1;
     preloadStoryImages(found.lines);
     playStoryBgm(found.bgm);
     $("dlgBox").classList.add("show");
@@ -5164,6 +5196,42 @@ function audioGestureRetry(){
   try{ if (!(typeof storyBgmWanted !== "undefined" && storyBgmWanted) && typeof bgmUpdate === "function") bgmUpdate(); }catch(e){}
 }
 document.addEventListener("pointerdown", function(){ audioGestureRetry(); }, true);
+/* ===== ストーリー背景（本家マスター指定どおり） =====
+   STORY_BG: シナリオID -> [[行番号, 背景ID], ...]（背景が切り替わる行だけを記録。
+   背景IDは本家 scenario_setting_m の asset_background_id そのまま、
+   指定の無い行は前の背景を引き継ぐ＝本家の仕様）。
+   STORY_BG_FILE: 背景ID -> 本家の背景画像ファイル名（asset_background_m 由来） */
+var STORY_BG = {"4":[[0,392]],"5":[[0,11]],"6":[[0,11]],"7":[[0,12]],"8":[[0,12],[16,14]],"9":[[0,391],[15,13]],"10":[[0,391],[10,12]],"11":[[0,14],[11,13],[28,392]],"12":[[0,392]],"13":[[0,393]],"14":[[0,12],[16,393]],"15":[[0,393],[11,391]],"16":[[0,391],[7,13]],"17":[[0,13]],"18":[[0,13]],"19":[[0,14]],"20":[[0,391],[17,392]],"21":[[0,393]],"22":[[0,19]],"23":[[0,19]],"24":[[0,19]],"25":[[0,15],[11,391],[25,13]],"26":[[0,13]],"27":[[0,393]],"28":[[0,391]],"29":[[0,16]],"30":[[0,12],[5,14],[15,17]],"31":[[0,13]],"32":[[0,18]],"33":[[0,18]],"34":[[0,12]],"35":[[0,12],[20,391]],"36":[[0,391]],"37":[[0,391],[43,15]],"38":[[0,19],[26,20]],"39":[[0,20]],"40":[[0,12],[2,15],[4,12],[7,391]],"41":[[0,391]],"42":[[0,391]],"43":[[0,391]],"44":[[0,19]],"45":[[0,21],[4,22],[9,14],[31,23]],"46":[[0,23]],"47":[[0,19]],"48":[[0,25]],"49":[[0,26]],"50":[[0,26]],"51":[[0,25]],"52":[[0,15],[11,391],[31,392],[38,12]],"53":[[0,22]],"54":[[0,22],[7,27]],"55":[[0,27]],"56":[[0,28]],"57":[[0,29],[30,30]],"58":[[0,391]],"59":[[0,391]],"60":[[0,31],[20,14],[37,391]],"61":[[0,19],[31,391]],"62":[[0,19]],"63":[[0,19]],"64":[[0,391],[6,392]],"65":[[0,38],[25,39],[42,392]],"66":[[0,31],[27,391],[50,31]],"67":[[0,392],[10,19],[33,31]],"68":[[0,31]],"69":[[0,43]],"70":[[0,391]],"71":[[0,391]],"72":[[0,391]],"73":[[0,391]],"74":[[0,31]],"75":[[0,18],[11,45]],"76":[[0,31],[40,396]],"77":[[0,396]],"78":[[0,396]],"79":[[0,396]],"80":[[0,19],[12,13]],"81":[[0,13],[21,31]],"82":[[0,15],[29,391]],"83":[[0,12],[31,391]],"84":[[0,53],[19,39],[38,54]],"85":[[0,54]],"86":[[0,39],[15,53]],"87":[[0,39],[17,54]],"88":[[0,31],[45,11]],"89":[[0,11],[24,39]],"90":[[0,26]],"91":[[0,59]],"92":[[0,63]],"93":[[0,14]],"94":[[0,391]],"95":[[0,31]],"96":[[0,31]],"97":[[0,19]],"98":[[0,19]],"99":[[0,19]],"100":[[0,12],[7,19],[41,31]],"101":[[0,31]],"102":[[0,66]],"103":[[0,391]],"104":[[0,67]],"105":[[0,14],[18,38],[21,53],[35,16]],"106":[[0,31],[38,22]],"107":[[0,67],[6,20],[38,22]],"108":[[0,31],[34,68]],"109":[[0,68],[30,69]],"110":[[0,69]],"111":[[0,70],[27,68]],"112":[[0,391],[22,12],[41,31]],"113":[[0,31]],"114":[[0,31],[9,71],[36,391]],"115":[[0,31],[12,19]],"116":[[0,393],[34,391]],"117":[[0,13]],"118":[[0,393],[18,45],[30,393]],"119":[[0,393]],"120":[[0,31],[25,11]],"121":[[0,31],[44,72]],"122":[[0,396]],"123":[[0,396]],"124":[[0,20],[3,73],[5,22],[29,38],[40,22]],"125":[[0,31],[36,74]],"126":[[0,11],[26,22]],"127":[[0,75],[14,76],[20,25]],"128":[[0,73],[10,25],[16,20]],"129":[[0,20]],"130":[[0,20],[29,73]],"131":[[0,20],[39,78]],"132":[[0,31],[18,11]],"133":[[0,14],[16,392],[50,31]],"134":[[0,391],[19,31]],"135":[[0,391],[13,31],[46,23]],"136":[[0,80]],"137":[[0,391],[13,80]],"138":[[0,80],[17,83],[23,84],[55,80]],"139":[[0,31],[17,80]],"140":[[0,31]],"141":[[0,31],[14,85],[16,22],[20,31]],"142":[[0,31],[36,86]],"143":[[0,31],[13,391],[24,13],[34,80],[41,71],[49,393],[55,87]],"144":[[0,31],[35,85],[40,31]],"145":[[0,31],[10,11],[24,88]],"146":[[0,391],[34,14],[53,65]],"147":[[0,16],[36,89]],"148":[[0,77]],"149":[[0,89]],"150":[[0,88],[28,40]],"151":[[0,12],[21,31],[52,15]],"152":[[0,392]],"153":[[0,392],[11,12],[15,84],[20,12],[36,392]],"154":[[0,392],[28,95]],"155":[[0,392]],"156":[[0,14],[17,73],[25,22],[43,20]],"157":[[0,392],[10,71],[16,19],[32,31]],"158":[[0,19],[11,391],[23,31],[34,85],[38,31]],"159":[[0,96],[3,14],[7,66],[13,98],[16,97],[19,67],[29,74],[32,19],[37,73]],"160":[[0,391],[13,31],[38,392]],"161":[[0,11],[11,392],[38,12],[43,31]],"162":[[0,31],[17,99],[45,71]],"163":[[0,99]],"164":[[0,100]],"165":[[0,101]],"166":[[0,101],[14,395]],"167":[[0,395]],"168":[[0,31]],"169":[[0,113],[23,114]],"170":[[0,396]],"171":[[0,115],[22,116]],"172":[[0,119]],"173":[[0,119]],"174":[[0,123]],"175":[[0,123],[11,124]],"176":[[0,391],[18,31]],"177":[[0,31],[38,39]],"178":[[0,19],[5,391],[11,12],[13,31],[27,130]],"179":[[0,31],[26,85],[29,31]],"180":[[0,391],[21,392],[32,99]],"181":[[0,66],[25,391],[56,14]],"182":[[0,15],[4,31]],"183":[[0,39],[10,391],[18,86],[24,71],[39,87],[51,73],[56,99],[103,137]],"1":[[0,391]],"2":[[0,391]],"3":[[0,391]],"189":[[0,104]],"190":[[0,104]],"191":[[0,91]],"192":[[0,105],[12,106]],"193":[[0,120],[15,121],[33,120],[41,85],[45,120]],"194":[[0,120],[56,122]],"195":[[0,120],[32,103],[57,120]],"196":[[0,120]],"197":[[0,126],[14,120],[33,104],[47,120]],"198":[[0,120],[4,126],[32,120]],"199":[[0,104],[21,120],[44,117]],"200":[[0,120],[11,129],[24,120],[38,104],[50,120]],"201":[[0,120],[17,133]],"202":[[0,104],[30,134],[50,135]],"203":[[0,139],[19,140],[51,141],[54,142]],"204":[[0,121],[43,120]],"205":[[0,143],[6,104],[22,145],[40,144],[43,145],[49,106],[53,145]],"206":[[0,120],[20,21],[23,120],[33,21],[35,120]],"207":[[0,120],[62,121]],"208":[[0,105]],"209":[[0,104],[24,149],[35,104]],"210":[[0,121],[13,108],[15,120]],"211":[[0,121],[17,39],[35,21]],"212":[[0,129],[12,21],[17,129]],"213":[[0,121],[28,105]],"214":[[0,122],[6,152],[42,129],[52,120]],"215":[[0,153],[15,26],[39,138]],"216":[[0,153],[25,141],[37,142]],"217":[[0,120],[28,122]],"218":[[0,26]],"219":[[0,150]],"220":[[0,121],[14,120]],"221":[[0,120]],"222":[[0,120],[25,156],[50,104]],"223":[[0,157],[13,111],[33,158]],"224":[[0,159],[25,160],[57,159]],"225":[[0,120]],"226":[[0,162],[26,79],[53,163]],"227":[[0,121]],"228":[[0,150]],"229":[[0,121]],"230":[[0,171]],"231":[[0,120]],"232":[[0,172]],"233":[[0,129],[51,120],[54,129],[57,120]],"234":[[0,120],[43,129],[47,147]],"235":[[0,141],[9,142],[47,121]],"236":[[0,121],[48,129]],"237":[[0,153],[17,143],[26,21],[33,143],[39,153],[40,143],[54,153]],"238":[[0,173],[22,174],[23,173],[30,174],[34,173],[68,174]],"239":[[0,143],[11,158],[51,175]],"240":[[0,171],[35,176]],"241":[[0,120],[50,158]],"242":[[0,158],[50,120]],"243":[[0,172],[35,181],[38,172],[39,181],[42,172],[51,182],[53,172]],"244":[[0,172],[30,120],[46,172],[51,120]],"245":[[0,138],[4,121]],"246":[[0,183],[15,184],[56,185]],"247":[[0,121],[33,186]],"248":[[0,121],[53,153]],"249":[[0,148],[3,104],[49,107]],"250":[[0,108],[18,120]],"251":[[0,104],[4,199]],"252":[[0,107],[7,121],[35,200],[38,201]],"253":[[0,107],[8,120]],"254":[[0,122],[45,148]],"255":[[0,204],[16,205],[35,206]],"256":[[0,207]],"257":[[0,120]],"258":[[0,139],[41,149]],"259":[[0,104],[15,120],[37,210],[57,120]],"260":[[0,104],[6,120],[20,184],[48,211]],"261":[[0,120]],"262":[[0,120]],"263":[[0,145],[38,171],[65,143]],"264":[[0,118],[48,224]],"265":[[0,120]],"266":[[0,120],[43,155]],"267":[[0,155]],"268":[[0,155]],"269":[[0,120]],"270":[[0,120],[32,108],[36,120]],"271":[[0,239]],"272":[[0,239],[54,120]],"273":[[0,121],[11,120],[61,268],[62,146],[67,268],[69,146]],"274":[[0,103],[10,120],[30,121]],"275":[[0,104],[11,120],[27,104],[32,120],[37,104],[41,108],[48,104],[51,108],[60,104]],"276":[[0,108],[24,121],[33,120],[48,121]],"277":[[0,120]],"278":[[0,101],[30,271],[44,101]],"279":[[0,101],[23,271],[48,101]],"280":[[0,244]],"281":[[0,272]],"282":[[0,158]],"283":[[0,158]],"284":[[0,153],[14,143],[32,274]],"285":[[0,186]],"286":[[0,120]],"287":[[0,187]],"288":[[0,175],[19,158]],"289":[[0,120]],"290":[[0,122],[28,283]],"291":[[0,155],[17,284],[52,285]],"292":[[0,120],[8,121],[23,274],[37,205]],"293":[[0,171]],"294":[[0,142],[32,274]],"295":[[0,106],[27,118]],"296":[[0,120],[45,286]],"297":[[0,252],[13,268]],"298":[[0,150]],"299":[[0,189]],"300":[[0,223]],"301":[[0,186]],"302":[[0,274]],"303":[[0,118]],"304":[[0,147]],"305":[[0,120]],"306":[[0,120]],"307":[[0,120]],"308":[[0,336],[23,188]],"309":[[0,120]],"310":[[0,338],[35,242]],"311":[[0,171]],"312":[[0,91],[33,158]],"313":[[0,120],[14,108],[15,120]],"314":[[0,104]],"315":[[0,120]],"316":[[0,120]],"317":[[0,143],[56,122]],"318":[[0,363],[8,272]],"319":[[0,155]],"320":[[0,155],[26,120]],"321":[[0,103],[30,136]],"322":[[0,136],[23,108]],"323":[[0,103],[9,136]],"324":[[0,136]],"325":[[0,120]],"326":[[0,159],[18,158],[32,202]],"327":[[0,120]],"328":[[0,120]],"329":[[0,148],[27,130]],"330":[[0,21]],"331":[[0,23],[20,21]],"332":[[0,384],[28,408],[44,87],[68,409]],"184":[[0,91],[1,103],[2,90],[5,104]],"185":[[0,104]],"186":[[0,104]],"187":[[0,104]],"188":[[0,104]],"3000":[[0,157]],"3001":[[0,120],[98,237],[111,238]],"3002":[[0,240],[41,237],[44,127],[46,241],[49,242],[53,243],[67,240]],"3003":[[0,269]],"3004":[[0,120]],"3005":[[0,23],[41,118]],"3006":[[0,16],[44,101],[56,16]],"3007":[[0,101],[25,152]],"3008":[[0,148],[8,16],[30,154]],"3009":[[0,395],[18,55],[39,148]],"3010":[[0,16],[31,148],[56,101]],"3011":[[0,148],[8,88],[24,123]],"3012":[[0,148],[30,16]],"3013":[[0,148],[31,16],[48,101],[55,17]],"3014":[[0,93],[13,101],[31,16]],"3015":[[0,148]],"3016":[[0,148]],"3017":[[0,23]],"3018":[[0,23]],"3019":[[0,148]],"3020":[[0,148]],"3021":[[0,148]],"3022":[[0,235]],"3023":[[0,148]],"3024":[[0,148]],"3025":[[0,148]],"3026":[[0,23]],"3027":[[0,55]],"3028":[[0,143]],"3029":[[0,319],[9,320]],"3030":[[0,320],[18,319]],"3031":[[0,320],[19,319]],"3032":[[0,23]],"3033":[[0,152]],"3034":[[0,320]],"3035":[[0,398],[20,23]],"3036":[[0,108],[5,104],[77,129],[96,85]],"3037":[[0,391]],"3038":[[0,31]],"3039":[[0,94]],"3040":[[0,120]],"3041":[[0,120]],"3042":[[0,120]],"3043":[[0,404]],"3044":[[0,320]],"3045":[[0,320]],"3047":[[0,55]],"3048":[[0,205],[24,204],[51,207],[72,85]],"3050":[[0,466],[26,206],[40,240]],"3051":[[0,206],[29,205],[53,206]],"3052":[[0,121],[11,120]],"3053":[[0,171],[34,101],[48,274]],"3054":[[0,120],[20,171],[52,85],[53,171]],"3055":[[0,120],[21,271],[29,120],[44,395],[62,120]],"3056":[[0,120],[43,338],[46,469],[49,470],[53,107],[64,120]],"3057":[[0,85],[1,201]],"3058":[[0,155],[18,101],[37,148],[49,286]],"3059":[[0,120],[9,143],[12,120],[35,171],[58,138],[68,23]],"3060":[[0,121],[8,491],[26,121],[40,104],[45,344],[65,23]],"3061":[[0,120],[32,148],[44,245],[67,486]],"3062":[[0,120],[26,121]],"3063":[[0,494],[1,495],[8,496],[36,497],[57,496],[80,85],[81,499],[85,500],[94,501]],"3064":[[0,494],[1,495],[8,496],[37,498],[52,496],[76,85],[77,499],[81,500],[89,501]],"3070":[[0,644]],"3071":[[0,645]],"3072":[[0,646]],"3073":[[0,646]],"3074":[[0,644]],"3075":[[0,645]],"3076":[[0,646]],"3077":[[0,646]],"3078":[[0,393],[39,31]],"3079":[[0,12],[11,31]],"3080":[[0,31]],"3081":[[0,19],[19,31],[63,23]],"3082":[[0,529],[13,121],[25,104],[45,120]],"3083":[[0,120]],"3084":[[0,120],[21,104],[49,121],[59,120]],"3085":[[0,417],[26,103],[35,186]],"3088":[[0,708]],"3089":[[0,708],[21,739]],"3090":[[0,709],[11,432],[20,739],[35,101],[36,741],[37,739]],"3091":[[0,152],[17,739],[19,740],[33,708]],"3086":[[0,747],[15,748],[81,749]],"3087":[[0,748],[28,22],[29,148]],"3092":[[0,786],[14,739]],"3093":[[0,739],[24,787]],"3094":[[0,739],[9,787],[15,739]],"3095":[[0,788],[3,787]],"3096":[[0,823],[8,143],[9,820],[29,822],[50,820]],"3097":[[0,820],[66,821],[78,144]],"3098":[[0,824]],"3099":[[0,824],[25,825]],"3100":[[0,739],[18,741]],"3101":[[0,787]],"3102":[[0,824]],"3103":[[0,739]],"3104":[[0,709]],"3105":[[0,739],[10,787]],"4000":[[0,68],[20,69]],"4001":[[0,391],[11,94]],"4002":[[0,19],[22,31]],"4003":[[0,28],[29,70]],"4004":[[0,148],[23,31]],"4005":[[0,11],[33,503]],"4006":[[0,531],[31,384]],"4007":[[0,66],[30,69]],"4008":[[0,31],[32,550]],"4009":[[0,108],[17,120],[31,108],[32,120]],"4010":[[0,146]],"4011":[[0,158],[21,203]],"4012":[[0,203],[9,85],[34,120]],"4013":[[0,491],[35,159]],"4014":[[0,131],[32,176],[59,543]],"4015":[[0,104],[40,131],[67,472]],"4016":[[0,529],[18,120],[50,127]],"4017":[[0,91],[32,146]]};
+var STORY_BG_FILE = {"100":"b_st_076.png","101":"b_st_077.png","103":"b_st_079.png","104":"b_st_080.png","105":"b_st_081.png","106":"b_st_082.png","107":"b_st_083.png","108":"b_st_084.png","11":"b_st_001.png","111":"b_st_087.png","113":"b_st_089.png","114":"b_st_090.png","115":"b_st_091.png","116":"b_st_092.png","117":"b_st_093.png","118":"b_st_094.png","119":"b_st_095.png","12":"b_st_002.png","120":"b_st_096.png","121":"b_st_097.png","122":"b_st_098.png","123":"b_st_099.png","124":"b_st_100.png","126":"b_st_101.png","127":"b_st_102.png","129":"b_st_104.png","13":"b_st_003.png","130":"b_st_105.png","131":"b_st_106.png","133":"b_st_108.png","134":"b_st_109.png","135":"b_st_110.png","136":"b_st_111.png","137":"b_st_112.png","138":"b_st_123.png","139":"b_st_114.png","14":"b_st_004.png","140":"b_st_115.png","141":"b_st_116.png","142":"b_st_117.png","143":"b_st_118.png","144":"b_st_119.png","145":"b_st_120.png","146":"b_st_121.png","147":"b_st_122.png","148":"b_st_126.png","149":"b_st_127.png","15":"b_st_005.png","150":"b_st_131.png","152":"b_st_133.png","153":"b_st_135.png","154":"b_st_136.png","155":"b_st_137.png","156":"b_st_125.png","157":"b_st_138.png","158":"b_st_139.png","159":"b_st_140.png","16":"b_st_006.png","160":"b_st_141.png","162":"b_st_143.png","163":"b_st_144.png","17":"b_st_007.png","171":"b_st_147.png","172":"b_st_148.png","173":"b_st_149.png","174":"b_st_150.png","175":"b_st_151.png","176":"b_st_152.png","18":"b_st_008.png","181":"b_st_158.png","182":"b_st_159.png","183":"b_st_160.png","184":"b_st_161.png","185":"b_st_162.png","186":"b_st_163.png","187":"b_st_164.png","188":"b_st_165.png","189":"b_st_166.png","19":"b_st_009.png","199":"b_st_175.png","20":"b_st_010.png","200":"b_st_176.png","201":"b_st_177.png","202":"b_st_178.png","203":"b_st_179.png","204":"b_st_180.png","205":"b_st_181.png","206":"b_st_182.png","207":"b_st_183.png","21":"b_st_011.png","210":"b_st_184.png","211":"b_st_185.png","22":"b_st_012.png","223":"b_st_195.png","224":"b_st_196.png","23":"b_st_013.png","235":"b_st_198.png","237":"b_st_199.png","238":"b_st_200.png","239":"b_st_201.png","240":"b_st_202.png","241":"b_st_203.png","242":"b_st_204.png","243":"b_st_205.png","244":"b_st_168.png","245":"b_st_206.png","25":"b_st_015.png","252":"b_st_218.png","26":"b_st_016.png","268":"b_st_214.png","269":"b_st_215.png","27":"b_st_017.png","271":"b_st_217.png","272":"b_st_228.png","274":"b_st_230.png","28":"b_st_018.png","283":"b_st_170.png","284":"b_st_235.png","285":"b_st_236.png","286":"b_st_237.png","29":"b_st_019.png","30":"b_st_020.png","31":"b_st_021.png","319":"b_st_248.png","320":"b_st_249.png","336":"b_st_254.png","338":"b_st_258.png","344":"b_st_226.png","363":"b_st_269.png","38":"b_st_023.png","384":"b_st_239.png","39":"b_st_024.png","391":"b_st_285.png","392":"b_st_286.png","393":"b_st_287.png","395":"b_st_289.png","396":"b_st_290.png","398":"b_st_292.png","40":"b_st_025.png","404":"b_st_299.png","408":"b_st_301.png","409":"b_st_302.png","417":"b_liveback_e37.png","43":"b_st_026.png","432":"b_st_300.png","45":"b_st_028.png","466":"b_st_305.png","469":"b_st_336.png","470":"b_st_337.png","472":"b_st_339.png","486":"b_st_280.png","491":"b_st_366.png","494":"b_st_374.png","495":"b_st_367.png","496":"b_st_368.png","497":"b_st_369.png","498":"b_st_370.png","499":"b_st_371.png","500":"b_st_372.png","501":"b_st_373.png","503":"b_st_375.png","529":"b_st_394.png","53":"b_st_032.png","531":"b_st_221.png","54":"b_st_033.png","543":"b_st_194.png","55":"b_st_034.png","550":"b_st_408.png","59":"b_st_037.png","63":"b_st_039.png","644":"b_st_509.png","645":"b_st_510.png","646":"b_st_511.png","65":"b_st_041.png","66":"b_st_042.png","67":"b_st_043.png","68":"b_st_044.png","69":"b_st_045.png","70":"b_st_046.png","708":"b_st_571.png","709":"b_st_572.png","71":"b_st_047.png","72":"b_st_048.png","73":"b_st_049.png","739":"b_st_610.png","74":"b_st_050.png","740":"b_st_612.png","741":"b_st_279.png","747":"b_st_601.png","748":"b_st_602.png","749":"b_st_609.png","75":"b_st_051.png","76":"b_st_052.png","77":"b_st_053.png","78":"b_st_054.png","786":"b_st_640.png","787":"b_st_641.png","788":"b_st_642.png","79":"b_st_055.png","80":"b_st_056.png","820":"b_st_674.png","821":"b_st_675.png","822":"b_st_676.png","823":"b_st_677.png","824":"b_st_679.png","825":"b_st_680.png","83":"b_st_059.png","84":"b_st_060.png","85":"b_st_000.png","86":"b_st_061.png","87":"b_st_062.png","88":"b_st_063.png","89":"b_st_065.png","90":"b_st_066.png","91":"b_st_067.png","93":"b_st_069.png","94":"b_st_070.png","95":"b_st_071.png","96":"b_st_072.png","97":"b_st_073.png","98":"b_st_074.png","99":"b_st_075.png"};
+var storyBgId = -1;
+var storyBgArr = null;
+function storyBgArrFor(sid, lines){
+  var pts = (typeof STORY_BG !== "undefined" && STORY_BG[sid]) || null;
+  if (!pts) return null;
+  var arr = new Array(lines.length); var cur = null; var pi = 0;
+  for (var i = 0; i < lines.length; i++){
+    while (pi < pts.length && pts[pi][0] <= i){ cur = pts[pi][1]; pi++; }
+    arr[i] = cur;
+  }
+  return arr;
+}
+function applyStoryBg(line){
+  var bg = null;
+  if (line && line.background_id != null) bg = line.background_id;
+  else if (storyBgArr) bg = storyBgArr[storyLineIdx];
+  var img = $("dlgBg");
+  if (!img) return;
+  if (bg == null){
+    if (storyBgId !== 0){ storyBgId = 0; img.classList.remove("on"); img.removeAttribute("src"); }
+    return;
+  }
+  if (bg === storyBgId) return;
+  storyBgId = bg;
+  var f = (typeof STORY_BG_FILE !== "undefined") ? STORY_BG_FILE[bg] : null;
+  if (!f){ img.classList.remove("on"); return; }
+  img.src = ASSET_BASE + "story/image/background/" + f;
+  img.classList.add("on");
+}
 /* その話で使う立ち絵を先読みして、台詞送りで切り替えが遅れないようにする */
 function preloadStoryImages(lines){
   var seen = {};
@@ -5176,6 +5244,17 @@ function preloadStoryImages(lines){
       }
     });
   });
+  /* その話で使う背景も先読みする */
+  if (storyBgArr){
+    var bseen = {};
+    storyBgArr.forEach(function(b){
+      if (b != null && !bseen[b]){
+        bseen[b] = 1;
+        var f = (typeof STORY_BG_FILE !== "undefined") ? STORY_BG_FILE[b] : null;
+        if (f){ var im2 = new Image(); im2.src = ASSET_BASE + "story/image/background/" + f; }
+      }
+    });
+  }
 }
 /* 立ち絵が1枚も読み込めなかった行は従来表示（話者のカード画像）に戻す */
 function storyTachieError(img){
@@ -5186,7 +5265,7 @@ function storyTachieError(img){
 }
 function drawStageFallback(line, sp){
   var m = sp ? memberByName(sp) : null;
-  $("dlgStage").innerHTML = m
+  $("dlgChara").innerHTML = m
     ? (m.cardImg ? '<img src="' + m.cardImg + '" data-fb="' + (m.cardImgLocal || "") + '" data-ph="' + PH_CARD + '" onerror="imgFb(this)" alt="' + m.name + '" style="height:100%;width:auto;display:block">' : faceSVG(m, true))
     : '<div style="align-self:center;font-weight:800;color:#4a2440;font-size:19px;padding:20px;text-align:center">' + (sp || storyEpTitle) + '</div>';
 }
@@ -5206,7 +5285,7 @@ function drawLine(){
         + ' style="left:' + (posLeft[d[1]] || "50%") + ";z-index:" + (speaking ? 3 : 2)
         + ";filter:brightness(" + (speaking ? 1 : 0.55) + ')" onerror="storyTachieError(this)">';
     });
-    if (html) $("dlgStage").innerHTML = html;
+    if (html) $("dlgChara").innerHTML = html;
     else drawStageFallback(line, sp);
   } else {
     drawStageFallback(line, sp);
@@ -5214,6 +5293,7 @@ function drawLine(){
   $("dlgName").textContent = sp;
   $("dlgName").style.display = sp ? "" : "none";
   $("dlgLine").textContent = line.text;
+  applyStoryBg(line);
   stopVoice();
   if (line.voice_ogg){
     if (!voiceAudio){
@@ -5228,6 +5308,7 @@ function drawLine(){
     var pr = voiceAudio.play();
     if (pr && pr.catch) pr.catch(function(){});
   }
+  scheduleStoryAuto();
 }
 function storyAdvance(){
   if (!storyLines) return;
@@ -5240,14 +5321,76 @@ function storyAdvance(){
     if (pr && pr.catch) pr.catch(function(){ storyVoicePlayed = true; });
     return;
   }
-  storyLineIdx++;
-  if (storyLineIdx >= storyLines.length){
-    $("dlgBox").classList.remove("show"); storyLines = null; stopVoice(); stopStoryBgm();
-    try { bgmUpdate(); } catch(e){}
-    toast("ストーリーを読み終えました");
-    var se3 = $("storyEps"); if (se3) se3.scrollTop = 0;
-  } else drawLine();
+  storyAdvanceCore();
 }
+/* 実際に1行進める（手動タップとオート再生で共用） */
+function storyAdvanceCore(){
+  if (!storyLines) return;
+  storyLineIdx++;
+  if (storyLineIdx >= storyLines.length) endStory(false);
+  else drawLine();
+}
+/* 話の終了処理（読み終えた時とスキップで共用。本家どおり話を閉じて一覧へ戻る） */
+function endStory(skipped){
+  clearStoryAuto();
+  $("dlgBox").classList.remove("show"); storyLines = null; stopVoice(); stopStoryBgm();
+  storyBgId = -1;
+  var bgImg = $("dlgBg"); if (bgImg){ bgImg.classList.remove("on"); bgImg.removeAttribute("src"); }
+  try { bgmUpdate(); } catch(e){}
+  toast(skipped ? "スキップしました" : "ストーリーを読み終えました");
+  var se3 = $("storyEps"); if (se3) se3.scrollTop = 0;
+}
+/* ===== オート再生（本家の会話画面のオート） =====
+   オン中は、ボイスが鳴り終わって少し置いてから自動で次へ進む。
+   ボイスの無い行は台詞の長さに応じた待ち時間で進む。
+   手動タップで進めた場合も、その行からまた自動送りが続く */
+var storyAuto = false;
+var storyAutoTimer = null;
+var storyAutoSeq = 0;
+var storyAutoEndHandler = null;
+function clearStoryAuto(){
+  storyAutoSeq++;
+  if (storyAutoTimer){ clearTimeout(storyAutoTimer); storyAutoTimer = null; }
+  if (voiceAudio && storyAutoEndHandler){ voiceAudio.removeEventListener("ended", storyAutoEndHandler); storyAutoEndHandler = null; }
+}
+function storyAutoDelayFor(line){
+  var n = (line.text || "").length;
+  return Math.min(1300 + n * 110, 7000);
+}
+function scheduleStoryAuto(){
+  clearStoryAuto();
+  if (!storyAuto || !storyLines) return;
+  var line = storyLines[storyLineIdx];
+  if (!line) return;
+  var seq = storyAutoSeq;
+  var go = function(){
+    if (seq !== storyAutoSeq || !storyAuto || !storyLines) return;
+    storyAdvanceCore();
+  };
+  if (line.voice_ogg && voiceAudio){
+    /* ボイス終了後に進む。終了イベントが来ない場合（読み込み失敗等）に備えた予備タイマーも置く */
+    storyAutoEndHandler = function(){
+      if (seq !== storyAutoSeq) return;
+      if (storyAutoTimer) clearTimeout(storyAutoTimer);
+      storyAutoTimer = setTimeout(go, 700);
+    };
+    voiceAudio.addEventListener("ended", storyAutoEndHandler);
+    storyAutoTimer = setTimeout(go, storyAutoDelayFor(line) + 9000);
+  } else {
+    storyAutoTimer = setTimeout(go, storyAutoDelayFor(line));
+  }
+}
+$("dlgAuto").addEventListener("click", function(ev){
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  storyAuto = !storyAuto;
+  $("dlgAuto").classList.toggle("on", storyAuto);
+  $("dlgAuto").textContent = storyAuto ? "オート中" : "オート";
+  if (storyAuto) scheduleStoryAuto(); else clearStoryAuto();
+});
+$("dlgSkip").addEventListener("click", function(ev){
+  if (ev && ev.stopPropagation) ev.stopPropagation();
+  if (storyLines) endStory(true);
+});
 $("dlgText").addEventListener("click", storyAdvance);
 /* 本家と同じく、ステージ（立ち絵側）をタップしても台詞が進むようにする */
 $("dlgStage").addEventListener("click", storyAdvance);
@@ -9111,6 +9254,7 @@ function evtMyIcon() {
 function evtIconBody(o) {
   var ic = evtMyIcon();
   if (ic) { o.icon = ic.icon; o.iconAwake = ic.iconAwake; }
+  try { o.title = (typeof P !== "undefined" && P.titleId) ? P.titleId : 0; } catch (e) {}
   return o;
 }
 var _rkByUnitId = null;
@@ -9148,6 +9292,14 @@ function rkIconHTML(row) {
   var fb = (awake || !card.hasN) ? (card.faceL || "") : (card.faceLN || card.faceL || "");
   return '<img class="rk-icon" src="' + src + '" data-fb="' + fb + '" data-ph="' + PH_FACE + '" onerror="imgFb(this)" alt="">';
 }
+/* 称号の表示（先生指示 2026-12-15）：名前のそばに、その人の称号を出す。
+   実参加者は称号ID（title）を titleName で引き、ボットは称号名（titleName）をそのまま使う。 */
+function rkTitleHTML(row) {
+  var t = "";
+  if (row && row.titleName) t = row.titleName;
+  else if (row && row.title && typeof titleName === "function") { try { t = titleName(row.title) || ""; } catch (e) {} }
+  return t ? '<span class="rk-title">' + evtEsc(t) + "</span>" : "";
+}
 var evtRankPage = 0;
 function evtSetRankPage(p) { evtRankPage = p; renderEvent();}
 function evtRankingHtml() {
@@ -9176,10 +9328,10 @@ if (evtRankPage < 0) evtRankPage = 0;
 if (evtRankPage > pages - 1) evtRankPage = pages - 1;
 var start = evtRankPage * per;
 var rows = list.slice(start, start + per);
-html += '<table class="evt-rank"><tr><th>順位</th><th>名前</th><th>ポイント</th><th class="evt-ricon"></th></tr>';
+html += '<table class="evt-rank"><tr><th>順位</th><th class="evt-ricon"></th><th>名前</th><th>ポイント</th></tr>';
 rows.forEach(function (row, i) {
 var mine = EV.name && row.name === EV.name;
-html += '<tr' + (mine? ' class="evt-mine"': "") + "><td>" + (start + i + 1) + "</td><td>" + evtEsc(row.name) + "</td><td class=\"evt-pts\">" + (row.points || 0).toLocaleString() + '</td><td class="evt-ricon">' + rkIconHTML(row) + "</td></tr>";
+html += '<tr' + (mine? ' class="evt-mine"': "") + "><td>" + (start + i + 1) + '</td><td class="evt-ricon">' + rkIconHTML(row) + "</td><td>" + evtEsc(row.name) + rkTitleHTML(row) + "</td><td class=\"evt-pts\">" + (row.points || 0).toLocaleString() + "</td></tr>";
 });
 html += "</table>";
 if (pages > 1) {
@@ -9443,7 +9595,9 @@ setInterval(function () { try { evtRefreshBanner(); evtScoutUI(); evtAutoUI(); }
 ボックスの種類は SCOUT_BOXES の並び順で自動で切り替わる。
 ピックアップの選定ルール（先生指示 2026-12-15）：
 ・1期間あたり最大150枚（SCOUT_PICKUP_MAX。リストが長くても先頭150枚までしか効かない）。
-・URを必ず含める。毎回、決まった数（150枚）を入れる（少数の仮置きで済ませない）。
+・URは必ず含めるが全部は入れない。1期間に6枚ちょうど（先生指示 2026-12-15）。
+　ボックスのURは unitId 順に6枚ずつの組へ振り分けて、期間ごとに次の組へ回す。
+・毎回、決まった数（150枚）を入れる（少数の仮置きで済ませない）。
 ・新規のカードだけでなく、既出キャラのカード（ダブり）も混ぜる。
 ・ピックアップにも覚醒前のカードだけを入れる（下記4と共通）。
 3. サポートメンバーは専用の常設「サポートメンバー勧誘」に分離し、
@@ -9478,30 +9632,32 @@ var SCOUT_BOXES = [
 { id: "aq3", name: "Aqours 3年生限定勧誘", tags: ["5", "3"]}
 ];
 /* ピックアップ選定リスト（ノア選定を受けて反映する受け口）。
-第0期（2026-12-15〜12-21・Printemps）は選定ルール（最大150枚・UR必須・
+第0期（2026-12-15〜12-21・Printemps）は選定ルール（最大150枚・UR6枚・
 新規と既出の混合・覚醒前のみ）に沿った正式選定150枚：
 Printemps の実効プール211枚（イベント用SR除外・覚醒前のみ）から、
-UR 全48枚＋SSR 全18枚＋SR 84枚（新しい順42枚＋古い順42枚）。
-メンバー配分は穂乃果49・花陽50・ことり51。
-次期以降も同じルールで、開始日キーで150枚を追記する。 */
+UR 6枚（プールUR48枚を6枚ずつ8組に分けた第1組）＋SSR 全18枚＋
+SR 116枚（新しい順58枚＋古い順58枚）＋R 10枚（新しい順5枚＋古い順5枚）。
+メンバー配分は穂乃果49・ことり51・花陽50。
+URの組分け記録：scout_pickup_ur_split_work/ur_groups_printemps.json。
+次期以降も同じルール（UR6枚・合計150枚）で、開始日キーで追記する。 */
 var SCOUT_PICKUP_MAX = 150; /* 1期間のピックアップ上限（先生指示 2026-12-15） */
 var SCOUT_PICKUP_BY_START = {
 "2026-12-15": [
-"u67", "u69", "u96", "u156", "u165", "u180", "u222", "u265", "u315", "u322",
-"u338", "u378", "u425", "u476", "u483", "u556", "u574", "u602", "u637", "u677",
-"u710", "u728", "u763", "u826", "u842", "u873", "u902", "u982", "u1004", "u1177",
-"u1198", "u1220", "u1394", "u1468", "u1494", "u1551", "u1552", "u1556", "u1656", "u1789",
-"u1832", "u2028", "u2056", "u2057", "u2085", "u2195", "u2268", "u2454", "u939", "u941",
-"u946", "u1037", "u1062", "u1119", "u1208", "u1292", "u1347", "u1478", "u1668", "u1738",
-"u1961", "u2014", "u2108", "u2152", "u2304", "u2334", "u78", "u85", "u100", "u128",
-"u135", "u137", "u145", "u154", "u163", "u169", "u176", "u178", "u200", "u201",
-"u202", "u209", "u221", "u245", "u248", "u255", "u261", "u269", "u278", "u279",
-"u281", "u319", "u335", "u337", "u354", "u365", "u366", "u374", "u396", "u404",
-"u412", "u414", "u421", "u440", "u452", "u453", "u455", "u474", "u888", "u890",
+"u67", "u315", "u574", "u842", "u1394", "u1832", "u939", "u941", "u946", "u1037",
+"u1062", "u1119", "u1208", "u1292", "u1347", "u1478", "u1668", "u1738", "u1961", "u2014",
+"u2108", "u2152", "u2304", "u2334", "u78", "u85", "u100", "u128", "u135", "u137",
+"u145", "u154", "u163", "u169", "u176", "u178", "u200", "u201", "u202", "u209",
+"u221", "u245", "u248", "u255", "u261", "u269", "u278", "u279", "u281", "u319",
+"u335", "u337", "u354", "u365", "u366", "u374", "u396", "u404", "u412", "u414",
+"u421", "u440", "u452", "u453", "u455", "u474", "u503", "u504", "u506", "u527",
+"u530", "u535", "u546", "u553", "u570", "u579", "u588", "u601", "u607", "u610",
+"u641", "u650", "u732", "u734", "u760", "u761", "u770", "u779", "u780", "u800",
+"u814", "u815", "u823", "u850", "u853", "u861", "u869", "u872", "u888", "u890",
 "u907", "u910", "u965", "u1013", "u1047", "u1108", "u1118", "u1129", "u1130", "u1152",
 "u1241", "u1269", "u1280", "u1291", "u1366", "u1376", "u1392", "u1432", "u1495", "u1569",
 "u1591", "u1624", "u1701", "u1737", "u1775", "u1807", "u1844", "u1898", "u1910", "u1960",
-"u1995", "u2045", "u2074", "u2132", "u2182", "u2205", "u2229", "u2241", "u2267", "u2291"
+"u1995", "u2045", "u2074", "u2132", "u2182", "u2205", "u2229", "u2241", "u2267", "u2291",
+"u286", "u288", "u293", "u339", "u341", "u683", "u688", "u751", "u753", "u758"
 ]
 };
 var SCOUT_PICKUP_WEIGHT = 10; /* 同レアリティ内でのピックアップ1枚の重み（通常のカード=1） */
@@ -9721,7 +9877,7 @@ setInterval(function () { try { scoutRenderBanner();} catch (e) {}}, 60000);
 .srk-diffs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
 .srk-me{font-weight:800;margin:6px 0}
 td.srk-score{text-align:right;font-variant-numeric:tabular-nums}
-td.srk-ricon{text-align:right;width:42px}
+td.srk-ricon{width:42px}
 .srk-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:12px;font-weight:700}
 .srk-pager .btn{flex:0 0 auto}
 tr.srk-mine td{background:#ffe3ef;font-weight:800}
@@ -9738,7 +9894,8 @@ tr.srk-mine td{background:#ffe3ef;font-weight:800}
 (2) openSongInfo の包み直し：選曲画面の「ランキング」ボタンが開くパネルの
     中身を、自分の記録だけの表示から、サーバーのユーザーランキングに差し替える。
 イベントのポイントランキングとはサーバー側で別テーブルに分けてあり、混ざらない。
-ランキング表示は10位ごとのページ切り替えで全員分見られる形（本家・イベント側と同仕様）。 */
+ランキング表示は本家形式で上位10位まで（自分の順位は別行に出る）。
+イベント側のポイントランキングは10位ごとのページ切り替えのまま（先生指示）。 */
 var SRK_KEY = "sif_songrank_v1";
 var SRK = null;
 function srkLoad() {
@@ -9868,21 +10025,13 @@ function srkRenderRanking() {
     if (!list.length) {
       html += '<p class="si-note">まだ誰の記録もありません。最初の記録を作りましょう。</p>';
     } else {
-      var per = 10, pages = Math.ceil(list.length / per);
-      if (v.page >= pages) v.page = pages - 1;
-      if (v.page < 0) v.page = 0;
-      var start = v.page * per;
-      html += '<table class="si-table"><tr><th>順位</th><th>名前</th><th>スコア</th><th></th></tr>';
-      list.slice(start, start + per).forEach(function (row, i2) {
-        var rank = start + i2 + 1;
+      html += '<table class="si-table"><tr><th>順位</th><th></th><th>名前</th><th>スコア</th></tr>';
+      list.slice(0, 10).forEach(function (row, i2) {
+        var rank = i2 + 1;
         var mine = j.me && rank === j.me.rank;
-        html += "<tr" + (mine ? ' class="srk-mine"' : "") + "><td>" + rank + "</td><td>" + srkEsc(row.name) + "</td><td class=\"srk-score\">" + (row.score || 0).toLocaleString() + '</td><td class="srk-ricon">' + (typeof rkIconHTML === "function" ? rkIconHTML(row) : "") + "</td></tr>";
+        html += "<tr" + (mine ? ' class="srk-mine"' : "") + "><td>" + rank + '</td><td class="srk-ricon">' + (typeof rkIconHTML === "function" ? rkIconHTML(row) : "") + "</td><td>" + srkEsc(row.name) + (typeof rkTitleHTML === "function" ? rkTitleHTML(row) : "") + '</td><td class=\"srk-score\">' + (row.score || 0).toLocaleString() + "</td></tr>";
       });
       html += "</table>";
-      html += '<div class="srk-pager">'
-        + '<button class="btn ghost"' + (v.page <= 0 ? " disabled" : ' onclick="srkSetPage(' + (v.page - 1) + ')"') + ">＜ 前へ</button>"
-        + "<span>" + (start + 1) + "〜" + Math.min(start + per, list.length) + "位 / 全" + list.length + "人（" + (v.page + 1) + "/" + pages + "ページ）</span>"
-        + '<button class="btn ghost"' + (v.page >= pages - 1 ? " disabled" : ' onclick="srkSetPage(' + (v.page + 1) + ')"') + ">次へ ＞</button></div>";
     }
   }
   _srkOpenSongInfoOrig("ランキング", html);
