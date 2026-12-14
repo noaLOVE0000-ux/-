@@ -5794,11 +5794,35 @@ function loadTapSE(){
    スターノーツの SE_326（STAR）や他のSE・ボイス・BGMには一切影響させない。 */
 var JUDGE_SE_NAMES = { PERFECT: true, GREAT: true, GOOD: true, BAD: true };
 function tapSeOn(){ return typeof P === "undefined" || P.tapSe !== false; }
+/* 判定SE（シャンシャン）が鳴る瞬間、再生中のスキルボイスをほんの少しだけ
+   短く下げる（サイドチェイン）。声は止めず、一瞬 −5dB 程度まで下げて
+   すぐ戻すので、声は聞こえたまま判定SEのアタックが声に埋もれなくなる。
+   声が鳴っていない時は何もしない */
+var seDuckTimer = null;
+function duckVoiceForSE(){
+  if (!AC || typeof voiceDuck === "undefined" || !voiceDuck) return;
+  var sounding = (typeof skillVoiceSrcs !== "undefined" && skillVoiceSrcs.length > 0) ||
+                 (typeof voiceSrc !== "undefined" && !!voiceSrc);
+  if (!sounding) return;
+  try{
+    var t = AC.currentTime, g = voiceDuck.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.setTargetAtTime(0.55, t, 0.012);
+    if (seDuckTimer) clearTimeout(seDuckTimer);
+    seDuckTimer = setTimeout(function(){
+      seDuckTimer = null;
+      if (!AC || !voiceDuck) return;
+      try{ voiceDuck.gain.setTargetAtTime(1, AC.currentTime, 0.06); }catch(e){}
+    }, 170);
+  }catch(e){}
+}
 function playTapSE(name, vol){
   if (JUDGE_SE_NAMES[name] && !tapSeOn()) return;
   if (!AC || !seGain || !SE_BUF[name]) return;
   var s = AC.createBufferSource(); s.buffer = SE_BUF[name];
   var g = AC.createGain(); g.gain.value = vol || 1;
+  if (JUDGE_SE_NAMES[name]){ g.gain.value *= 1.15; duckVoiceForSE(); }  /* 判定SEだけ少し持ち上げ、声を一瞬だけ下げる（どちらも止めない） */
   s.connect(g); g.connect(seGain); s.start();
 }
 function midiHz(m){ return 440 * Math.pow(2, (m - 69) / 12); }
@@ -6043,6 +6067,8 @@ function sumComboFever(t){
 var VOICE_BUF = {};        /* url -> decode 済み AudioBuffer */
 var VOICE_LOADING = {};    /* url -> 先読み中フラグ */
 var voiceGain = null;      /* 声専用ゲイン（音量 0.9） */
+var voiceDuck = null;      /* 声バスのダッキング用ゲイン（判定SEが鳴る瞬間だけ声を少し下げる） */
+var voiceComp = null;      /* 声バスの安全リミッタ（声が重なった時に全体が潰れないようにする） */
 var voiceSrc = null;       /* 再生中の BufferSource（常に1つだけ） */
 var voiceWantedUrl = null; /* 再生したいのにまだ鳴らせていない声 */
 var voiceToken = 0;        /* 差し替え世代（古い非同期完了を無効化する） */
@@ -6051,7 +6077,17 @@ var skillVoicePending = []; /* 先読み完了待ちの特技ボイス {url, at}
 function voiceErr(msg, err){ try { console.warn("[voice] " + msg, err || ""); } catch(e){} }
 function voiceEnsureGain(){
   if (!AC) return false;
-  if (!voiceGain){ voiceGain = AC.createGain(); voiceGain.gain.value = 0.9; voiceGain.connect(AC.destination); }
+  if (!voiceGain){
+    voiceGain = AC.createGain(); voiceGain.gain.value = 0.9;
+    /* 声バス：voiceGain → voiceDuck → voiceComp（安全リミッタ）→ 出力。
+       声同士が重なって合計が大きくなり過ぎる時だけリミッタが効き、
+       端末側の出力リミットで判定SEごと潰されるのを防ぐ（声単体ではほぼ効かない） */
+    voiceDuck = AC.createGain(); voiceDuck.gain.value = 1;
+    voiceComp = AC.createDynamicsCompressor();
+    voiceComp.threshold.value = -2; voiceComp.knee.value = 6; voiceComp.ratio.value = 12;
+    voiceComp.attack.value = 0.001; voiceComp.release.value = 0.15;
+    voiceGain.connect(voiceDuck); voiceDuck.connect(voiceComp); voiceComp.connect(AC.destination);
+  }
   return true;
 }
 function preloadVoice(url){
