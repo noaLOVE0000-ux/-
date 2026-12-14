@@ -7093,12 +7093,25 @@ function updateHUD(){
      色が変わるのは下の節目表示で、節目ごとに決まった色の大きな数字が出る。
    ・節目 50/100/200…2500 では本家素材そのもの（ef_3xx の数字画像。色は素材に焼き込み済み）が
      専用アンカー位置にポップし、星粒 ef_301 が周りに飛ぶ。combo の文字画像 _001 は
-     本家 flsh が参照する節目（50/100/200/300/400/500/600/1000/2000）だけ数字の下に出す。 */
+     本家 flsh が参照する節目（50/100/200/300/400/500/600/1000/2000）だけ数字の下に出す。
+   ・色付きの節目表示は、その節目のコンボ値でいる間だけ（先生指摘 2026-12-14）。
+     本家 Lua（m_live/combo.lua）でも節目プレイヤーは節目ちょうどのコンボでだけ
+     gotoFrame され、それ以外のコンボでは通常カウンタ（白）だけが更新される。
+     ここでもコンボが節目を過ぎた瞬間に節目表示を消し、通常色だけに戻す。
+     節目ちょうどでコンボが止まっている間は、従来どおり表示側の時間上限（約1秒）で消える。 */
 var COMBO_FLASH = {50:"ef_302",100:"ef_303",200:"ef_304",300:"ef_335",400:"ef_336",500:"ef_337",600:"ef_338",700:"ef_339",800:"ef_340",900:"ef_341",1000:"ef_342",1100:"ef_343",1200:"ef_344",1300:"ef_345",1400:"ef_346",1500:"ef_347",1600:"ef_360",1700:"ef_361",1800:"ef_362",1900:"ef_363",2000:"ef_364",2100:"ef_365",2200:"ef_366",2300:"ef_367",2400:"ef_368",2500:"ef_369"};
 var COMBO_FLASH_WORD = {50:1,100:1,200:1,300:1,400:1,500:1,600:1,1000:1,2000:1};
 var COMBO_FLASH_POS = {50:[50.8,42.5],100:[50.4,42.8],1000:[51.25,43.75]}; /* 専用アンカー実測（ステージ%）。200-900は [50.2,43.4]、1100以上は1000と同一 */
 var COMBO_PTCL = ["ef_301_000","ef_301_014","ef_301_028","ef_301_042","ef_301_056","ef_301_070","ef_301_084","ef_301_098"];
 var _comboShown = -1, _comboPreloaded = false;
+var _flashCombo = -1; /* 表示中の節目表示が属するコンボ値。-1 = 節目表示なし */
+function hideComboFlash(){
+  var fl = $("comboFlash"); if (!fl) { _flashCombo = -1; return; }
+  clearTimeout(fl._t);
+  if (fl.getAnimations) fl.getAnimations().forEach(function(a){ a.cancel(); });
+  fl.style.opacity = "0"; fl.innerHTML = "";
+  _flashCombo = -1;
+}
 function comboPop(el, big){
   if (!el || !el.animate) return;
   try { el.animate([
@@ -7124,8 +7137,7 @@ function updateComboView(){
     cb.classList.remove("show");
     if (_comboShown !== -1){
       _comboShown = -1;
-      var fl0 = $("comboFlash");
-      if (fl0){ fl0.style.opacity = "0"; fl0.innerHTML = ""; }
+      hideComboFlash();
     }
     return;
   }
@@ -7133,6 +7145,8 @@ function updateComboView(){
   cb.classList.add("show");
   if (c === _comboShown) return;
   var prev = _comboShown; _comboShown = c;
+  /* 節目を過ぎたら色付き表示はその瞬間に終わり、通常カウンタ（白）だけに戻る */
+  if (_flashCombo >= 0 && c !== _flashCombo) hideComboFlash();
   var num = $("comboNum"), s = String(c);
   if (num.getAttribute("data-v") !== s){
     num.setAttribute("data-v", s);
@@ -7156,6 +7170,8 @@ function updateComboView(){
 function showComboFlash(c){
   var fl = $("comboFlash"); if (!fl) return;
   var sym = COMBO_FLASH[c]; if (!sym) return;
+  _flashCombo = c;
+  if (fl.getAnimations) fl.getAnimations().forEach(function(a){ a.cancel(); });
   var pos = COMBO_FLASH_POS[c] || (c >= 1000 ? COMBO_FLASH_POS[1000] : [50.2, 43.4]);
   fl.style.left = pos[0] + "%"; fl.style.top = pos[1] + "%";
   var H = stage ? stage.clientHeight : 540;
@@ -7192,6 +7208,7 @@ function showComboFlash(c){
   }
   clearTimeout(fl._t);
   fl._t = setTimeout(function(){
+    if (_flashCombo === c) _flashCombo = -1;
     if (fl.getAnimations) fl.getAnimations().forEach(function(a){ a.cancel(); });
     fl.style.opacity = "0"; fl.innerHTML = "";
   }, 1030);
