@@ -7630,37 +7630,47 @@ function releaseLane(lane, perfTs){
    最後の1本が離れた時だけ releaseLane(lane) を呼ぶので、
    pointercancel が誤発しても Touch 側のコンタクトが残っていればホールドは切れない。
    Pointer Events を届けない WebView でも Touch 経路だけで遊べる。 */
-var contacts = {};      // key -> {lane, x, y, shadow}（lane -1 はレーン外。shadow は二重経路の影で判定を発火しない）
+var contacts = {};      // key -> {lane, x, y, shadow, t0}（lane -1 はレーン外。shadow は二重経路の影で判定を発火しない。t0 は開始イベント時刻）
 var laneContacts = {};  // lane -> 押さえているコンタクト数
 /* 同一物理タップの二重届け除外：1回のタップが Pointer 経路（p:）と Touch 経路（t:）の
    両方から届く WebView があり、そのままだと pressLane が二重発火し、2回目が判定窓内の
    次の同レーンノーツを早押しで消費してしまう（間隔0.43秒未満の同レーンペアで顕著）。
    別経路から同一レーンへ直前の発火から100ms以内に来た発火は二重届けとみなし、
    contacts 登録と保持カウントはいつも通り行う（pointercancel でホールドが切れない
-   従来対策を維持）が、pressLane は発火させない。窓が100msなのは、経路間の到着差が
-   先行経路の処理時間を含み混雑時に70ms級になるため（実測）。
-   正規の連打は壊さない：実譜面の同レーン最短間隔は0.143秒で、100msの除外窓より43ms長い。
+   従来対策を維持）が、pressLane は発火させない。
+   【無反応バグ対策 2026-12-15・再調査】比較は「処理した時刻」ではなく「イベントの
+   発生時刻（e.timeStamp）」で行う。旧実装は処理時刻で比較していたため、スキル発動や
+   カットイン等でメインスレッドが100ms超詰まると、同じタップの双子経路が別タップと
+   誤認されて発火し、次の同レーンノーツを先食いする（その後の本物のタップが無反応に
+   なる）不具合があった（160msの詰まりで再現済み）。双子の発生時刻はほぼ同一なので、
+   処理がどれだけ遅れても正しく二重届けと判定できる。
+   正規の連打は壊さない：抑止された発火は記録されないため、1回のタップの双子のうち
+   片方だけが抑止され、もう片方は必ず発火する。間隔が100ms窓を下回る連打でも、
+   タップが丸ごと消えることはない。
    キーボード経路（k:）と loop() の保持レーン拾いは対象外で従来どおり。 */
-var recentPresses = [];   // {lane, path, t} 直近の pressLane 発火（タップ経路 p/t のみ）
-function isDuplicatePress(lane, path){
-  var now = performance.now();
+var recentPresses = [];   // {lane, path, t} 直近の pressLane 発火（タップ経路 p/t のみ。t はイベント発生時刻）
+function pressEventTime(perfTs){
+  return (typeof perfTs === "number" && perfTs > 0) ? perfTs : performance.now();
+}
+function isDuplicatePress(lane, path, perfTs){
+  var t = pressEventTime(perfTs);
   for (var i = recentPresses.length - 1; i >= 0; i--){
     var r = recentPresses[i];
-    if (now - r.t > 100) continue;
+    if (t - r.t > 100) continue;
     if (r.lane === lane && r.path !== path) return true;
   }
   return false;
 }
-function notePress(lane, path){
+function notePress(lane, path, perfTs){
   var now = performance.now();
-  recentPresses.push({ lane: lane, path: path, t: now });
-  while (recentPresses.length && (now - recentPresses[0].t > 500 || recentPresses.length > 12)) recentPresses.shift();
+  recentPresses.push({ lane: lane, path: path, t: pressEventTime(perfTs) });
+  while (recentPresses.length && (now - recentPresses[0].t > 1500 || recentPresses.length > 12)) recentPresses.shift();
 }
 function firePress(lane, key, perfTs){
   var path = key.split(":")[0];
   if ((path === "p" || path === "t") && lane >= 0){
-    if (isDuplicatePress(lane, path)) return;   /* 二重届け：登録と保持だけ行い、判定は発火させない */
-    notePress(lane, path);
+    if (isDuplicatePress(lane, path, perfTs)) return;   /* 二重届け：登録と保持だけ行い、判定は発火させない */
+    notePress(lane, path, perfTs);
   }
   pressLane(lane, perfTs);
 }
@@ -7677,15 +7687,26 @@ function contactDownLane(key, lane, x, y, perfTs){
      判定は発火しない（1経路目の処理が遅れて100msガードをすり抜けても、
      次の同レーンノーツを先食いしない） */
   var shadow = false;
+  var myT0 = (typeof perfTs === "number" && perfTs > 0) ? perfTs : null;
   if (lane >= 0 && typeof x === "number"){
     var myPath = key.split(":")[0];
     for (var k in contacts){
       var oc = contacts[k];
       if (!oc || k.split(":")[0] === myPath) continue;
-      if (oc.lane === lane && Math.abs(oc.x - x) <= 28 && Math.abs(oc.y - y) <= 28){ shadow = true; break; }
+      if (oc.lane === lane && Math.abs(oc.x - x) <= 28 && Math.abs(oc.y - y) <= 28){
+        /* 【無反応バグ対策 2026-12-15・再調査】影とみなすのは、相手の接触の開始時刻
+           （イベント時刻）が自分の開始時刻と60ms以内のときだけ。双子経路の開始時刻は
+           ほぼ同時だが、同じレーンに後から重なった本物の2本目の指（指を重ねて押す、
+           スライドして入ってくる等）は開始時刻が離れている。旧実装は座標だけで判定
+           していたため、重なった2本目の指が丸ごと影になり、その指のタップもスライドも
+           一切発火しない無反応になっていた（再現済み）。開始時刻が取れない接触同士は
+           従来どおり影扱い（安全側）。保持カウントには影でも数えるので、ホールドの
+           継続には影響しない。 */
+        if (myT0 === null || oc.t0 === null || oc.t0 === undefined || Math.abs(oc.t0 - myT0) <= 60){ shadow = true; break; }
+      }
     }
   }
-  contacts[key] = { lane: lane, x: (typeof x === "number" ? x : -9999), y: (typeof y === "number" ? y : -9999), shadow: shadow };
+  contacts[key] = { lane: lane, x: (typeof x === "number" ? x : -9999), y: (typeof y === "number" ? y : -9999), shadow: shadow, t0: myT0 };
   if (lane >= 0){ holdLane(lane); if (!shadow) firePress(lane, key, perfTs); }
 }
 function contactDown(key, cx, cy, perfTs){ contactDownLane(key, laneFromPoint(cx, cy), cx, cy, perfTs); }
@@ -7713,7 +7734,16 @@ function contactMove(key, cx, cy, perfTs){
   }
   unholdLane(c.lane, perfTs);
   c.lane = lane;
-  if (lane >= 0){ holdLane(lane); if (!c.shadow) firePress(lane, key, perfTs); }
+  if (lane >= 0){
+    holdLane(lane);
+    /* 【無反応バグ対策 2026-12-15・再調査】影のまま隣レーンへ実際にスライドした
+       接触は、影扱いを解除して発火させる。開始直後に重なった本物の2本目の指が
+       そのままスライドしても無反応にならないようにするため。本物の双子経路が
+       同じ動きをした場合は、firePress 側の二重届け除外（イベント時刻比較）が
+       同スタンプの発火を抑止するので二重発火にはならない。 */
+    if (c.shadow) c.shadow = false;
+    firePress(lane, key, perfTs);
+  }
 }
 function contactUp(key, perfTs, isCancel){ var c = contacts[key]; if (!c) return; unholdLane(c.lane, perfTs, !!isCancel); delete contacts[key]; }
 function resetContacts(){ contacts = {}; laneContacts = {}; recentPresses = []; }
