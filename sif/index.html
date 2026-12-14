@@ -1595,6 +1595,9 @@
           .evt-period .evt-dates{ display:inline-block; max-width:100%; }
           .evt-period .evt-remain{ display:inline-block; white-space:nowrap; }
           #evtBody > .evt-me{ padding-left:14px; padding-right:14px; }
+          /* イベント画面：本文（#evtBody）だけが枠内スクロールする（課題リスト等と同方式）。
+             これが無いと .view の overflow:hidden で下部が切れて登録フォームに届かなかった */
+          #evtBody{ flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
           .evt-song{ display:flex; gap:12px; align-items:center; background:#fff; border-radius:14px; padding:10px 12px; margin-bottom:12px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
           .evt-jacket{ width:84px; height:84px; border-radius:10px; object-fit:cover; }
           .evt-song-title{ font-weight:800; font-size:15px; margin-bottom:4px; }
