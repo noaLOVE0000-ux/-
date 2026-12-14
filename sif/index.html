@@ -5900,6 +5900,7 @@ function fireEvent(ev, t){
 /* ---------- ライブ状態 ---------- */
 var G = null;
 var stage = $("stageWrap"), cv = $("cv"), ctx2d = cv.getContext("2d");
+var cvDpr = 1;  /* layoutStage が維持するキャンバスの解像度倍率（drawTexNote の変換行列と判定テキストスプライトで使う） */
 var lanes = [];   // {x, y, member}
 var VP = { x: 0, y: 0 }, RADIUS = 0, NOTE_R = 20, ICON_SIZE = 0;
 var iconEls = [];
@@ -5946,6 +5947,7 @@ function layoutStage(){
   var W = stage.clientWidth, H = stage.clientHeight;
   if (W < 10 || H < 10) return;
   var dpr = Math.min(2, window.devicePixelRatio || 1);
+  cvDpr = dpr;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
   VP = { x: W / 2, y: H * 0.25 };
@@ -7894,16 +7896,25 @@ function noteScale(p){ return Math.max(0.1, Math.min(1, p)); }
 function noteR(p){ return NOTE_R * 1.25 * noteScale(p); }
 function drawTexNote(x, y, r, img, col, rot){
   if (img && img.complete && img.naturalWidth > 0){
-    ctx2d.save(); ctx2d.translate(x, y);
-    if (rot) ctx2d.rotate(rot);
-    ctx2d.drawImage(img, -r, -r, r * 2, r * 2);
-    ctx2d.restore();
+    if (rot){
+      /* 従来の translate+rotate と等価な変換を setTransform で直接設定する
+         （save/restore のスタック操作を無くすため。描画結果は同一） */
+      var cs = Math.cos(rot), sn = Math.sin(rot), d = cvDpr;
+      ctx2d.setTransform(d * cs, d * sn, -d * sn, d * cs, d * x, d * y);
+      ctx2d.drawImage(img, -r, -r, r * 2, r * 2);
+      ctx2d.setTransform(d, 0, 0, d, 0, 0);
+    } else {
+      /* translate(x,y) して (-r,-r) に描くのと等価（変換なしで直接描く） */
+      ctx2d.drawImage(img, x - r, y - r, r * 2, r * 2);
+    }
   } else {
     drawCircleNote(x, y, r, col, false);
   }
 }
+var _drawTex = null, _drawCol = "#ff5e8a";
 function draw(t){
   var W = G.W || stage.clientWidth, H = G.H || stage.clientHeight;
+  _drawTex = NOTE_TEX[songAttrKey()]; _drawCol = attrColor();
   ctx2d.clearRect(0, 0, W, H);
   // ガイドライン
   ctx2d.strokeStyle = "rgba(255,255,255,0.13)"; ctx2d.lineWidth = 2;
@@ -7943,20 +7954,81 @@ function draw(t){
   G.texts = G.texts.filter(function(x){ return t - x.t0 < 0.62; });
   G.texts.forEach(function(x){
     var dt = t - x.t0;
-    ctx2d.font = "800 " + Math.round(NOTE_R * 0.78) + "px 'M PLUS Rounded 1c', sans-serif";
-    ctx2d.textAlign = "center";
     ctx2d.globalAlpha = dt < 0.45 ? 1 : 1 - (dt - 0.45) / 0.17;
-    ctx2d.lineWidth = 4; ctx2d.strokeStyle = "rgba(40,10,60,0.55)";
     var y = x.y - dt * 26;
-    ctx2d.strokeText(x.text, x.x, y); ctx2d.fillStyle = x.color; ctx2d.fillText(x.text, x.x, y);
+    var spr = judgeTextSprite(x.text);
+    if (spr){
+      /* 事前に同じフォント・同じ手順で描いたスプライトを等倍で貼る
+         （毎フレームの strokeText/fillText をやめるための置換。縁取り→塗りの
+         2パス合成も従来通り2回貼りで再現する。位置はデバイスピクセル単位に
+         丸める＝最大で 1/cvDpr px の吸着のみ） */
+      var dx = Math.round((x.x - spr.bx) * cvDpr) / cvDpr;
+      var dy = Math.round((y - spr.by) * cvDpr) / cvDpr;
+      ctx2d.drawImage(spr.s, dx, dy, spr.w, spr.h);
+      ctx2d.drawImage(spr.f, dx, dy, spr.w, spr.h);
+    } else {
+      ctx2d.font = "800 " + Math.round(NOTE_R * 0.78) + "px 'M PLUS Rounded 1c', sans-serif";
+      ctx2d.textAlign = "center";
+      ctx2d.lineWidth = 4; ctx2d.strokeStyle = "rgba(40,10,60,0.55)";
+      ctx2d.strokeText(x.text, x.x, y); ctx2d.fillStyle = x.color; ctx2d.fillText(x.text, x.x, y);
+    }
     ctx2d.globalAlpha = 1;
   });
+}
+/* 判定テキストのスプライト：文言は JCOLOR の5種で色も固定のため、ライブ中は
+   フォント寸法（NOTE_R）と解像度とフォント読込状態が変わらない限り使い回せる。
+   焼き付けは「文書に接続したキャンバス」で行うこと。切り離したキャンバスでは
+   ブラウザのフォント寸法が変わり（実測：'PERFECT' の幅が約5%広くなる）、
+   本体キャンバスへの直接描画と一致しなくなるため、本体と同じ条件で描く。
+   接続したまま画面に出ないよう、焼いたら即座に取り外す（画素は保持される） */
+var _jtSprites = null, _jtKey = "";
+function judgeTextSprite(word){
+  var key = NOTE_R + "|" + cvDpr + "|" + ((typeof document !== "undefined" && document.fonts) ? (document.fonts.check("800 10px 'M PLUS Rounded 1c'") ? "F1" : "F0") : "?");
+  if (!_jtSprites || _jtKey !== key){
+    var fs = Math.round(NOTE_R * 0.78);
+    var font = "800 " + fs + "px 'M PLUS Rounded 1c', sans-serif";
+    var pad = Math.ceil(fs * 0.35) + 4;
+    var out = {};
+    for (var w in JCOLOR){
+      var cvEl = document.createElement("canvas");
+      cvEl.style.cssText = "position:fixed;left:-10000px;top:0;visibility:hidden;pointer-events:none;";
+      document.body.appendChild(cvEl);
+      var meas = cvEl.getContext("2d");
+      meas.font = font;
+      var m = meas.measureText(w);
+      var asc = m.actualBoundingBoxAscent || fs * 0.8;
+      var desc = m.actualBoundingBoxDescent || fs * 0.25;
+      var wCss = Math.ceil(m.width) + pad * 2, hCss = Math.ceil(asc + desc) + pad * 2;
+      cvEl.width = Math.max(1, Math.round(wCss * cvDpr)); cvEl.height = Math.max(1, Math.round(hCss * cvDpr));
+      var bx = wCss / 2, by = pad + asc;
+      /* 縁取りだけの枚と塗りだけの枚を分けて焼く（貼る時も従来通り
+         縁取り→塗りの順に同じ不透明度で重ね、合成結果を一致させる） */
+      var mk = function(mode){
+        var c2 = document.createElement("canvas");
+        c2.style.cssText = cvEl.style.cssText;
+        document.body.appendChild(c2);
+        c2.width = cvEl.width; c2.height = cvEl.height;
+        var g = c2.getContext("2d");
+        g.setTransform(cvDpr, 0, 0, cvDpr, 0, 0);
+        g.font = font; g.textAlign = "center"; g.textBaseline = "alphabetic";
+        if (mode === "s"){ g.lineWidth = 4; g.strokeStyle = "rgba(40,10,60,0.55)"; g.strokeText(w, bx, by); }
+        else { g.fillStyle = JCOLOR[w]; g.fillText(w, bx, by); }
+        document.body.removeChild(c2);
+        return c2;
+      };
+      var sCv = mk("s"), fCv = mk("f");
+      document.body.removeChild(cvEl);
+      out[w] = { s: sCv, f: fCv, w: wCss, h: hCss, bx: bx, by: by };
+    }
+    _jtSprites = out; _jtKey = key;
+  }
+  return _jtSprites[word] || null;
 }
 function prog(n, t){ return (t - (n.time - G.travel)) / G.travel; }
 function drawNote(n, t){
   if (n.state === "done") return;
-  var col = attrColor();
-  var tex = NOTE_TEX[songAttrKey()];
+  var col = _drawCol;
+  var tex = _drawTex || NOTE_TEX[songAttrKey()];
   if (n.long){
     var pHead = n.state === "hold" ? 1 : prog(n, t);
     var pTail = (t - (n.end - G.travel)) / G.travel;
@@ -7986,7 +8058,7 @@ function drawNote(n, t){
   else drawTexNote(px, py, r, tex.note, col);
 }
 function drawStarNote(x, y, r){
-  drawTexNote(x, y, r, NOTE_TEX[songAttrKey()].note, attrColor());
+  drawTexNote(x, y, r, (_drawTex || NOTE_TEX[songAttrKey()]).note, _drawCol);
   ctx2d.font = "800 " + Math.round(r * 1.05) + "px 'M PLUS Rounded 1c', sans-serif";
   ctx2d.textAlign = "center"; ctx2d.textBaseline = "middle";
   ctx2d.fillStyle = "#fff"; ctx2d.fillText("★", x, y);
@@ -7995,7 +8067,7 @@ function drawStarNote(x, y, r){
 function drawSwingNote(x, y, r, lane){
   var L = lanes[lane];
   var ang = Math.atan2(L.y - VP.y, L.x - VP.x);
-  drawTexNote(x, y, r, NOTE_TEX[songAttrKey()].swing, attrColor(), ang);
+  drawTexNote(x, y, r, (_drawTex || NOTE_TEX[songAttrKey()]).swing, _drawCol, ang);
 }
 function drawCircleNote(x, y, r, col, glow){
   ctx2d.beginPath(); ctx2d.arc(x, y, r, 0, Math.PI * 2);
