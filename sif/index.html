@@ -7658,11 +7658,28 @@ function contactMove(key, cx, cy, perfTs){
   var lane = laneFromPoint(cx, cy);
   c.x = cx; c.y = cy;
   if (lane === c.lane) return;
+  /* 【無反応バグ対策 2026-12-15】保持中の指の微ドリフトでレーンが付け替わり、
+     releaseLane が誤発してホールドが途中で切れる不具合（先生報告「押して
+     待ってる時にいきなりミス判定」）への対策。実測：横方向 約42px（実機寸法換算）
+     の移動で最寄りレーンが隣に移り、保持中ホールドが切断された（再現済み）。
+     ・ホールド開始時に支えていたコンタクト（holdPin）は、そのホールドが
+       続く間レーンを固定し、実際に指が離れるまで付け替えない。
+     ・レーン外（-1）へ出ても、現レーン中心から 1.5*ICON_SIZE 以内なら維持する
+       （本家の当たり判定はアイコン円ではなくレーン列全体のため）。
+     ・隣レーンへの付け替えは、新レーン中心へ十分深く入った時だけにし
+       （ヒステリシス）、境界付近の揺れでレーンが往復しないようにする。
+       意図したスライド（スイング用）は深く入るので従来どおり届く。 */
+  if (c.lane >= 0 && c.holdPin && laneHasActiveHold(c.lane)) return;
+  if (lane < 0){
+    if (c.lane >= 0 && laneDistTo(cx, cy, c.lane) <= (ICON_SIZE > 0 ? ICON_SIZE : NOTE_R * 2.5) * 1.5) return;
+  } else if (c.lane >= 0){
+    if (laneDistTo(cx, cy, lane) > laneDistTo(cx, cy, c.lane) * 0.75) return;
+  }
   unholdLane(c.lane, perfTs);
   c.lane = lane;
   if (lane >= 0){ holdLane(lane); if (!c.shadow) firePress(lane, key, perfTs); }
 }
-function contactUp(key, perfTs){ var c = contacts[key]; if (!c) return; unholdLane(c.lane, perfTs); delete contacts[key]; }
+function contactUp(key, perfTs, isCancel){ var c = contacts[key]; if (!c) return; unholdLane(c.lane, perfTs, !!isCancel); delete contacts[key]; }
 function resetContacts(){ contacts = {}; laneContacts = {}; recentPresses = []; }
 function hitOverlay(e){ return !!(e.target.closest && (e.target.closest("#pauseOverlay") || e.target.closest("#failOverlay") || e.target.closest("#countOverlay"))); }
 function hitPauseBtnOffLane(e){ return !!(e.target.closest && e.target.closest("#pauseBtn")) && laneFromPoint(e.clientX, e.clientY) < 0; }
@@ -7678,7 +7695,9 @@ stage.addEventListener("pointermove", function(e){
   contactMove("p:" + e.pointerId, e.clientX, e.clientY, e.timeStamp);
 });
 stage.addEventListener("pointerup", function(e){ contactUp("p:" + e.pointerId, e.timeStamp); });
-stage.addEventListener("pointercancel", function(e){ contactUp("p:" + e.pointerId, e.timeStamp); });
+/* pointercancel はOS都合の中断（プレイヤーの離し操作ではない）ので isCancel=true：
+   ホールドの離し確定には使わない */
+stage.addEventListener("pointercancel", function(e){ contactUp("p:" + e.pointerId, e.timeStamp, true); });
 stage.addEventListener("touchstart", function(e){
   if (curView !== "live") return;
   if (hitOverlay(e)) return;
@@ -7702,8 +7721,13 @@ function touchEnd(e){
     contactUp("t:" + e.changedTouches[i].identifier, e.timeStamp);
   }
 }
+function touchCancel(e){
+  for (var i = 0; i < e.changedTouches.length; i++){
+    contactUp("t:" + e.changedTouches[i].identifier, e.timeStamp, true);
+  }
+}
 stage.addEventListener("touchend", touchEnd);
-stage.addEventListener("touchcancel", touchEnd);
+stage.addEventListener("touchcancel", touchCancel);
 document.addEventListener("gesturestart", function(e){ e.preventDefault(); }, { passive: false });
 document.addEventListener("gesturechange", function(e){ e.preventDefault(); }, { passive: false });
 stage.addEventListener("dblclick", function(e){ e.preventDefault(); });
@@ -8202,7 +8226,7 @@ var EVT_KEY = "sif_event_macaron_v1";
 var EVT_START = Date.parse("2026-12-30T15:00:00+09:00");
 var EVT_END = Date.parse("2027-01-06T15:00:00+09:00"); /* exclusive（表示は 1/6 14:59 まで） */
 var EVT_SONG_TID = 3; /* Snow halation（先生承認 2026-12-15） */
-var EVT_API_BASE = ""; /* デプロイ後に Worker の URL を入れる。空＝スコア共有なし（ローカル動作） */
+var EVT_API_BASE = "https://sif-event.dango-love-love.workers.dev"; /* スコア共有 Worker（Cloudflare・2026-12-15 接続）。空＝スコア共有なし（ローカル動作） */
 var EVT_SR_UNIT_ID = 9001; /* 到達報酬SR＝新規カード「μ's 9人集合」（unitId 9001・SR・クール）。先生の指定（2026-12-15）で新規作成 */
 /* 本家実数値（event_marathon_live_m、マカロンイベント event_id=4）：
 EASY 消費15 → C1/B5/A10/S20、NORMAL 消費30 → C5/B10/A20/S40、HARD 消費45 → C10/B20/A40/S100。
