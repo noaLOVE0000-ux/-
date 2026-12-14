@@ -446,7 +446,6 @@
       /* 低い画面（回転表示など）では説明文を畳み、会話ステージを縮めて全体を収める */
       @media (max-height:540px){
         #view-story .sec-sub{ display:none; }
-        #dlgStage{ height:118px; }
       }
       #view-story:has(#dlgBox.show) #epList,
       #view-story:has(#dlgBox.show) #storyEps,
@@ -458,17 +457,19 @@
       }
       .ep-card .epno{ background:var(--pink); color:#fff; font-weight:800; border-radius:10px; padding:4px 10px; font-size:12px; white-space:nowrap; }
       .ep-card .eptitle{ font-weight:800; font-size:15px; }
-      #dlgBox{ display:none; margin:10px 0 0; flex:0 0 auto; }
+      /* 会話中は dlgBox がビューの残り全体を占め、ステージはその全面に広がる。
+         立ち絵はステージ下端に立ち、メッセージボックスが下半身に重なる
+         （本家の重なり：立ち絵はボックスの後ろ）。 */
+      #dlgBox{ display:none; margin:10px 0 0; flex:1 1 auto; min-height:0; position:relative; }
       #dlgBox.show{ display:block; }
-      #dlgStage{ height:210px; border-radius:18px; background:linear-gradient(180deg,#8fd8ff,#ffc7dd); display:flex; align-items:flex-end; justify-content:center; overflow:hidden; position:relative; }
+      #dlgStage{ position:absolute; inset:0; z-index:1; border-radius:18px; background:linear-gradient(180deg,#8fd8ff,#ffc7dd); display:flex; align-items:flex-end; justify-content:center; overflow:hidden; }
       #dlgStage img.tachie{ position:absolute; bottom:0; height:100%; width:auto; transform:translateX(-50%); }
       #dlgStage svg{ width:170px; height:170px; }
-      /* 表示領域が低い時だけステージを縮め、会話ウィンドウ全体が画面内に収まるようにする */
-      #app.rot #dlgStage{ height:104px; }
-      @media (max-height:480px){ #dlgStage{ height:104px; } }
+      /* ステージは dlgBox 全面に広がるため、低さに合わせた縮小はしない
+         （旧・固定高さ時代の縮小規則は廃止） */
       #dlgText{
-        margin-top:-16px; position:relative; background:var(--card); border:2px solid var(--pink);
-        border-radius:16px; padding:14px; min-height:96px; width:100%; text-align:left; color:var(--ink); box-shadow:var(--shadow);
+        position:absolute; left:0; right:0; bottom:0; z-index:6; margin:0; background:var(--card); border:2px solid var(--pink);
+        border-radius:16px; padding:14px; min-height:96px; width:auto; text-align:left; color:var(--ink); box-shadow:var(--shadow);
       }
       #dlgText .dname{ color:var(--pink-d); font-weight:800; font-size:13px; display:block; margin-bottom:4px; }
       #dlgText .dline{ font-weight:700; font-size:15px; line-height:1.7; }
@@ -3220,16 +3221,11 @@ function renderSelect(){
   plusB.disabled = curLv >= 10;
   plusB.addEventListener("click", function(){ setSpeedLevel(curLv + 1); });
   sp.appendChild(plusB);
-  /* 前回選んだ曲が通常／特別の切替で隠れる場合は、切替をその曲側へ合わせる */
-  var selS = SONGS[P.selSong];
-  if (selS && !songQuery && isSpecialSong(selS) !== (songTypeFilter === "special")
-      && (songGroupFilter === null || SONG_GROUP[selS.tid] === songGroupFilter)
-      && (songAttrFilter === null || selS.attr === songAttrFilter)){
-    songTypeFilter = isSpecialSong(selS) ? "special" : "normal";
-    if (tc) tc.innerHTML = songTypeFilter === "normal"
-      ? '<span class="sw-main">通常楽曲</span><span class="sw-sub">切替：特別楽曲</span>'
-      : '<span class="sw-main">特別楽曲</span><span class="sw-sub">切替：通常楽曲</span>';
-  }
+  /* 通常／特別の切替は、切替ボタンを押した時だけ変わる（先生の報告 2026-12-15 で修正）。
+     以前は「前回選んだ曲」に合わせて自動で切り替わっていたため、前回が Mix 曲だと
+     選曲画面が特別楽曲（37曲）だけになり、切替ボタンを押しても自動で戻されて
+     通常楽曲（419曲）へ二度と戻れなくなっていた。選択中の曲が現在の切替で
+     隠れる場合は、下の既存処理で先頭の曲へ移る。 */
   /* カバーフローの並びを再構築し、前回選んだ曲を初期位置にする */
   cfList = filteredSongIdx();
   cfPos = cfList.indexOf(P.selSong);
@@ -4930,6 +4926,10 @@ function startStoryEp(ch, sc){
   });
 }
 var voiceWanted = false;
+/* 現在の行のボイスが実際に鳴り始めたかどうか。鳴り終わったボイスを
+   タップ救済で頭から再生すると同じセリフが2回聞こえるため、救済と
+   台詞送りの判定に使う（先生の報告 2026-12-15） */
+var storyVoicePlayed = false;
 function stopVoice(){ voiceWanted = false; if (voiceAudio){ try { voiceAudio.pause(); } catch(e){} } }
 /* ストーリーBGM（本家マスター指定の曲を話の間ループ再生。ボイスより小さめ） */
 var storyBgmAudio = null;
@@ -4952,7 +4952,11 @@ function playStoryBgm(bgm){
    次のタップ（ジェスチャ）で再開を試みる。これで非同期読み込み後に
    始まる話ボイス・話BGM・ライブ音源が無音のまま止まるのを防ぐ */
 function audioGestureRetry(){
-  try{ if (voiceWanted && voiceAudio && voiceAudio.paused){ var p1 = voiceAudio.play(); if (p1 && p1.catch) p1.catch(function(){}); } }catch(e){}
+  /* 話ボイス（voiceAudio）はこの救済の対象から外す。鳴り終わったボイスは
+     paused に戻るため、タップのたびに再生すると台詞送りのタップで同じ
+     セリフがもう一度流れてしまう（先生の報告 2026-12-15）。話ボイスの
+     未再生（iOS に弾かれた）ケースは storyAdvance 側で扱う：
+     鳴っていない行ではタップが「送り」ではなく「再生」になる */
   try{ if (storyBgmWanted && storyBgmAudio && storyBgmAudio.paused){ var p2 = storyBgmAudio.play(); if (p2 && p2.catch) p2.catch(function(){}); } }catch(e){}
   try{ if (window.G && G.audioEl && G.audioStarted && !G.paused && !G.over && G.audioEl.paused){ var p3 = G.audioEl.play(); if (p3 && p3.catch) p3.catch(function(){}); } }catch(e){}
   try{ if (typeof pvWanted !== "undefined" && pvWanted && pvEl && pvEl.paused){ var p4 = pvEl.play(); if (p4 && p4.catch) p4.catch(function(){}); } }catch(e){}
@@ -5016,7 +5020,12 @@ function drawLine(){
   $("dlgLine").textContent = line.text;
   stopVoice();
   if (line.voice_ogg){
-    if (!voiceAudio) voiceAudio = new Audio();
+    if (!voiceAudio){
+      voiceAudio = new Audio();
+      voiceAudio.addEventListener("playing", function(){ storyVoicePlayed = true; });
+      voiceAudio.addEventListener("error", function(){ storyVoicePlayed = true; });
+    }
+    storyVoicePlayed = false;
     voiceAudio.src = ASSET_BASE + "story/" + line.voice_ogg;
     voiceAudio.volume = 0.9;
     voiceWanted = true;
@@ -5024,8 +5033,17 @@ function drawLine(){
     if (pr && pr.catch) pr.catch(function(){});
   }
 }
-$("dlgText").addEventListener("click", function(){
+function storyAdvance(){
   if (!storyLines) return;
+  /* 現在の行のボイスがまだ鳴っていない（iOS に弾かれて無音の）時は、
+     このタップはボイスの再生に使い、台詞は送らない。鳴らなかった
+     ボイスを送りタップで頭から再生し直すこともしない（同じセリフが
+     2回聞こえる原因だった） */
+  if (voiceWanted && voiceAudio && !storyVoicePlayed && voiceAudio.paused){
+    var pr = voiceAudio.play();
+    if (pr && pr.catch) pr.catch(function(){ storyVoicePlayed = true; });
+    return;
+  }
   storyLineIdx++;
   if (storyLineIdx >= storyLines.length){
     $("dlgBox").classList.remove("show"); storyLines = null; stopVoice(); stopStoryBgm();
@@ -5033,7 +5051,10 @@ $("dlgText").addEventListener("click", function(){
     toast("ストーリーを読み終えました");
     var se3 = $("storyEps"); if (se3) se3.scrollTop = 0;
   } else drawLine();
-});
+}
+$("dlgText").addEventListener("click", storyAdvance);
+/* 本家と同じく、ステージ（立ち絵側）をタップしても台詞が進むようにする */
+$("dlgStage").addEventListener("click", storyAdvance);
 renderStory();
 renderStoryEps();
 renderHome();
