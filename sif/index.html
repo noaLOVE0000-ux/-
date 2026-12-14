@@ -1335,6 +1335,41 @@
       .imgbtn{ background:none; border:none; padding:0; line-height:0; min-height:0; }
       .imgbtn img{ height:40px; width:auto; display:block; }
       .imgbtn:active img{ transform:scale(.95); }
+      /* ===== 全画面見切れ・文字重なり総点検の修正（2026-12-15 ui_overflow_full_audit） =====
+         実機相当サイズ（横844×390／縦390×844・回転）で全画面を実測して直した分。
+         見た目の方式は変えず、はみ出しと重なりの解消だけを行う。 */
+      /* (1) ステータスバー：長いプレイヤー名が LP ゲージのラベルに重なって描かれていた
+             （実測：名前の文字右端330px ＞ ゲージ左端322px）。省略表示にして重なりを解消。 */
+      #statusbar .pname{ overflow:hidden; text-overflow:ellipsis; }
+      /* (2) モーダルのパネル：max-height が内容だけを対象にしていて、padding＋枠線の分
+             （最大で約38px）画面下にはみ出していた（例：メニューのパネル下端404px＞画面390px）。
+             枠込みの寸法にして上限がそのまま効くようにする。 */
+      #menuModal .menu-panel, #cardModal .cm-panel, #pickModal .cm-panel, #lessonConfirm .cm-panel,
+      #equipModal .cm-panel, #lotteryModal .cm-panel, #songInfoModal .cm-panel, #lpModal .cm-panel{ box-sizing:border-box; }
+      /* (3) ストーリーの章・話カード：グリッド行が64pxに潰れ、内容（最大114px）が
+             上下のカードに重なって描かれていた。行の高さを内容に合わせる（部員一覧と同じ方式）。 */
+      #epList, #storyEps{ grid-auto-rows:min-content; }
+      /* (4) ホーム：イベントバナー表示中、吹き出し全体がバナーの裏に隠れていた
+             （実測：重なり187×50px＝吹き出し全域）。バナー表示中だけ吹き出しを逃がす。
+             背の低い画面・回転時は左列に空きが無い（バナー下はすぐパネル）ため、
+             空いている右下の舞台へ寄せる（実測：パネル・ボタンとの重なり0）。 */
+      #view-home:has(> #evtBanner:not([style*="none"])) .bubble{ top:calc(var(--hdrH,66px) + 112px); }
+      @media (max-height:520px){
+        #view-home:has(> #evtBanner:not([style*="none"])) .bubble{ left:auto; right:10px; top:calc(var(--hdrH,66px) + 128px); }
+      }
+      #app.rot #view-home:has(> #evtBanner:not([style*="none"])) .bubble{ left:auto; right:10px; top:calc(var(--hdrH,66px) + 128px); }
+      /* (5) ライブ失敗画面：内容の合計がステージより大きく、タイトルが LIFE バーに重なり、
+             最下行（所持ラブカストーン）が下端で切れていた。背の低い画面と回転時だけ、
+             上に LIFE バーの分の余白を取り、間隔とナビ絵を少し詰める
+             （実測：タイトル上端57px＞バー下端40px、最下行下端379px＜画面390px）。 */
+      @media (max-height:520px){
+        #failOverlay{ gap:6px; padding:52px 10px 6px; }
+        #failOverlay .ov-title{ font-size:24px; }
+        #failCenter .fail-navi{ height:92px; }
+      }
+      #app.rot #failOverlay{ gap:6px; padding:52px 10px 6px; }
+      #app.rot #failOverlay .ov-title{ font-size:24px; }
+      #app.rot #failCenter .fail-navi{ height:92px; }
     </style>
   </head>
   <body>
