@@ -2455,7 +2455,36 @@ if (window.screen && screen.orientation && screen.orientation.addEventListener){
 if (window.visualViewport){
   window.visualViewport.addEventListener("resize", fitStageSoon);
 }
+/* アプリ側の枠（Space表示器のUI等）が後から引っ込んで表示領域が広がる端末では、
+   resize が来ないまま広がることがある。復帰・再表示のタイミングでも測り直す。 */
+window.addEventListener("pageshow", fitStageSoon);
+window.addEventListener("focus", fitStageSoon);
+document.addEventListener("visibilitychange", function(){ if (!document.hidden) fitStageSoon(); });
 fitStage();
+
+/* ライブ開始時だけ：表示領域が画面実寸より一回り小さい場合（アプリの枠や
+   ブラウザのツールバーに表示領域を削られている状態）に限り、フルスクリーンを
+   試みる。許可されれば resize 経由で fitStage が新しい実寸に追随する。
+   未対応・拒否の環境では何も起きない。通常のウィンドウ表示（PC等）では
+   画面との差が大きいので試みない。 */
+function tryLiveFullscreen(){
+  try{
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    var de = document.documentElement;
+    var req = de.requestFullscreen || de.webkitRequestFullscreen;
+    if (!req) return;
+    var iw = window.innerWidth || 0, ih = window.innerHeight || 0;
+    var sw = (window.screen && screen.width) || 0, sh = (window.screen && screen.height) || 0;
+    if (!iw || !ih || !sw || !sh) return;
+    var vLong = Math.max(iw, ih), vShort = Math.min(iw, ih);
+    var sLong = Math.max(sw, sh), sShort = Math.min(sw, sh);
+    var shortfall = (sLong > vLong + 8 && sLong <= vLong * 1.35) ||
+                    (sShort > vShort + 8 && sShort <= vShort * 1.35);
+    if (!shortfall) return;
+    var p = req.call(de);
+    if (p && p.catch) p.catch(function(){});
+  }catch(e){}
+}
 var toastTimer = null;
 function toast(msg){
   var t = $("toast"); t.textContent = msg; t.classList.add("show");
@@ -6687,9 +6716,11 @@ function startLive(song, diff, chartData){
   chart.notes.forEach(function(n){ comboSim++; G.maxScore += Math.floor(G.teamValue * 0.01 * comboRate(comboSim)); });
   document.querySelector("#app").classList.add("playing");
   show("live");
+  tryLiveFullscreen();   /* 表示領域が画面より一回り小さい時だけ全画面を試みる（タップ直後の呼び出しでないと許可されない） */
   requestAnimationFrame(function(){
     fitStage();   /* バーが消えた直後の寸法変化に追従し、開始時点の実寸で測り直す */
     setTimeout(fitStage, 350);   /* 端末側の寸法確定が遅れる場合の再計測 */
+    setTimeout(fitStage, 1000);  /* アプリ側の枠が遅れて引っ込む場合の再計測 */
     layoutStage();
     updateHUD();
     renderAutoUI();
