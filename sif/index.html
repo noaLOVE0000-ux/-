@@ -1601,6 +1601,11 @@
             <div class="speed-grid" id="skillFxBtns"><button class="on" onclick="setSkillCutin(true)">演出あり（カットイン＋声）</button><button onclick="setSkillCutin(false)">声のみ（カットインなし）</button></div>
           </div>
           <div class="home-panel">
+            <h3>シャンシャン音</h3>
+            <p>ノーツを取ったときに鳴る判定の音（本家の「シャン」という金属的なタンバリン系の音）です。オフにするとこの音だけが鳴らなくなり、BGM・ボイス・他の効果音はそのまま鳴ります。既定はオンです。</p>
+            <div class="speed-grid" id="tapSeBtns"><button class="on" onclick="setTapSe(true)">オン（鳴る）</button><button onclick="setTapSe(false)">オフ（鳴らない）</button></div>
+          </div>
+          <div class="home-panel">
             <h3>オートプレイ</h3>
             <p>オンにすると、ライブ中にノーツを自動で取ります。自動の入力も通常のタップと同じ判定の仕組みを通るので、判定・スコア・コンボ・特技発動・ライフの増減は通常プレイと全く同じに進みます。ライブ開始前の曲選択画面でも選べて、ライブ中は画面右上の「AUTO」ボタンや一時停止画面からいつでも切り替えられます（切った瞬間から手動プレイに戻ります）。</p>
             <div class="speed-grid" id="autoPlayBtns"><button onclick="setAutoPlay(true)">オン（自動で取る）</button><button class="on" onclick="setAutoPlay(false)">オフ（手動で遊ぶ）</button></div>
@@ -2173,6 +2178,7 @@ var P = {
   presents:[], sideUnlocked:{}, sisOwned:{}, accOwned:{}, accLotteryCount:0,
   judgeOffsetMs:0,
   skillCutin:true,
+  tapSe:true,
   autoPlay:false,
   memberSort:{ key:"char", dir:1 },
   acquireOrder:{}, acquireSeq:0,
@@ -2319,6 +2325,7 @@ function sanitizeRestoredP(){
   DIFFS.forEach(function(d){ if (d.id === P.diff) diffOk = true; });
   if (!diffOk) P.diff = "NORMAL";
   if (typeof P.skillCutin !== "boolean") P.skillCutin = true;   /* スキル演出：旧セーブは本家既定の「演出あり」 */
+  if (typeof P.tapSe !== "boolean") P.tapSe = true;   /* シャンシャン音（判定タップSE）：旧セーブは既定のオン（鳴る） */
   if (typeof P.autoPlay !== "boolean") P.autoPlay = false;   /* オートプレイ：旧セーブは既定のオフ */
   if (!P.best || typeof P.best !== "object" || Array.isArray(P.best)) P.best = {};
   if (!Array.isArray(P.presents)) P.presents = [];
@@ -5145,12 +5152,25 @@ function renderSettings(){
     ap.innerHTML = '<button class="' + (apOn ? "on" : "") + '" onclick="setAutoPlay(true)">オン（自動で取る）</button>'
       + '<button class="' + (!apOn ? "on" : "") + '" onclick="setAutoPlay(false)">オフ（手動で遊ぶ）</button>';
   }
+  var ts = $("tapSeBtns");
+  if (ts){
+    var tsOn = P.tapSe !== false;
+    ts.innerHTML = '<button class="' + (tsOn ? "on" : "") + '" onclick="setTapSe(true)">オン（鳴る）</button>'
+      + '<button class="' + (!tsOn ? "on" : "") + '" onclick="setTapSe(false)">オフ（鳴らない）</button>';
+  }
 }
 /* スキル演出（本家の設定項目）：true=カットイン＋声／false=声のみ。既定は本家どおり演出あり。
    変更は次の発動から即反映され、セーブデータに保持される */
 function setSkillCutin(on){
   P.skillCutin = !!on;
   if (!P.skillCutin && typeof resetCutinDisplay === "function") resetCutinDisplay();
+  renderSettings();
+  saveState();
+}
+/* シャンシャン音（判定タップSE SE_306〜309）：true=鳴る（既定）／false=判定SEだけ鳴らない。
+   変更は次のノーツから即反映され、セーブデータに保持される */
+function setTapSe(on){
+  P.tapSe = !!on;
   renderSettings();
   saveState();
 }
@@ -5677,7 +5697,13 @@ function loadTapSE(){
     fetch(HONKE_SE_SRC[k]).then(function(r){ return r.arrayBuffer(); }).then(function(ab){ return AC.decodeAudioData(ab); }).then(function(buf){ SE_BUF[k] = buf; }).catch(function(){});
   });
 }
+/* シャンシャン音＝判定タップSE（本家 SE_306=PERFECT／SE_307=GREAT／SE_308=GOOD／SE_309=BAD、
+   金属的なジングル）。設定 P.tapSe がオフのときはこの4つだけを鳴らさない。
+   スターノーツの SE_326（STAR）や他のSE・ボイス・BGMには一切影響させない。 */
+var JUDGE_SE_NAMES = { PERFECT: true, GREAT: true, GOOD: true, BAD: true };
+function tapSeOn(){ return typeof P === "undefined" || P.tapSe !== false; }
 function playTapSE(name, vol){
+  if (JUDGE_SE_NAMES[name] && !tapSeOn()) return;
   if (!AC || !seGain || !SE_BUF[name]) return;
   var s = AC.createBufferSource(); s.buffer = SE_BUF[name];
   var g = AC.createGain(); g.gain.value = vol || 1;
