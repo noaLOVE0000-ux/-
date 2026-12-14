@@ -9599,5 +9599,187 @@ if (b10) b10.textContent = live? "ラブカストーン×50で10連勧誘": "無
 try { renderGachaCount();} catch (e) {}
 setInterval(function () { try { scoutRenderBanner();} catch (e) {}}, 60000);
 </script>
+<style>
+.srk-diffs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+.srk-me{font-weight:800;margin:6px 0}
+.srk-pager{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;font-size:12px;font-weight:700}
+.srk-pager .btn{flex:0 0 auto}
+tr.srk-mine td{background:#ffe3ef;font-weight:800}
+</style>
+<script>
+/* ================= 通常楽曲ユーザーランキング（独立モジュール） =================
+本家同様、通常楽曲にも曲×難易度ごとのユーザーランキングを付ける（先生指示 2026-12-15）。
+スコア共有はイベントと同じ Worker（EVT_API_BASE）と、イベントの参加登録
+（名前＋トークン）をそのまま使う（二重登録はしない）。未登録の人は
+ランキングに載らず、登録への案内を出す（本家の扱い）。ボットは入れない。
+本体への合流点は次の2つだけ：
+(1) applyEventLive の包み直し：ライブをクリアするたびに、その曲×難易度の
+    スコアをサーバーへ送る。送れない時は端末に控えて、次回に再送する。
+(2) openSongInfo の包み直し：選曲画面の「ランキング」ボタンが開くパネルの
+    中身を、自分の記録だけの表示から、サーバーのユーザーランキングに差し替える。
+イベントのポイントランキングとはサーバー側で別テーブルに分けてあり、混ざらない。
+ランキング表示は10位ごとのページ切り替えで全員分見られる形（本家・イベント側と同仕様）。 */
+var SRK_KEY = "sif_songrank_v1";
+var SRK = null;
+function srkLoad() {
+  if (SRK) return SRK;
+  SRK = { pending: {} };
+  try {
+    var s = localStorage.getItem(SRK_KEY);
+    if (s) { var j = JSON.parse(s); if (j && j.pending && typeof j.pending === "object") SRK.pending = j.pending; }
+  } catch (e) {}
+  return SRK;
+}
+function srkSave() { try { localStorage.setItem(SRK_KEY, JSON.stringify(SRK)); } catch (e) {} }
+function srkRegistered() {
+  if (typeof evtLoad === "function") evtLoad();
+  return typeof evtServerReady === "function" && evtServerReady();
+}
+function srkQueue(tid, diffId, score) {
+  srkLoad();
+  var k = tid + "/" + diffId;
+  if (!(SRK.pending[k] >= score)) { SRK.pending[k] = score; srkSave(); }
+  srkFlush();
+}
+function srkFlush() {
+  srkLoad();
+  if (!srkRegistered()) return;
+  var base = evtApiBase();
+  var token = EV.token;
+  Object.keys(SRK.pending).forEach(function (k) {
+    var p = k.split("/");
+    var body = { token: token, track: Number(p[0]), diff: p[1], score: SRK.pending[k] };
+    fetch(base + "/song-submit", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    .then(function (res) {
+      /* サーバーは最大値を保持する。送った値がそのまま受理されたら控えを消す */
+      if (res.ok && res.j && res.j.ok && (SRK.pending[k] || 0) <= body.score) { delete SRK.pending[k]; srkSave(); }
+    }).catch(function () { /* 送れない時は控えたまま次回に再送する */ });
+  });
+}
+/* ライブ終了フック（finishLive → applyEventLive の経路に相乗りする） */
+if (typeof applyEventLive === "function") {
+  var _srkApplyEventLiveOrig = applyEventLive;
+  applyEventLive = function (song, diff, sRank, score, Gobj) {
+    var lines = _srkApplyEventLiveOrig(song, diff, sRank, score, Gobj);
+    try { if (song && typeof song.tid === "number" && diff && score > 0) srkQueue(song.tid, diff.id, score); } catch (e) {}
+    return lines;
+  };
+}
+
+/* ---------- ランキングパネル ---------- */
+var SRK_VIEW = null; /* { tid, diff, page, data, loading, error } */
+function srkEsc(s) { return typeof evtEsc === "function" ? evtEsc(s) : String(s == null ? "" : s); }
+function srkSongByTid(tid) {
+  if (typeof SONGS === "undefined") return null;
+  for (var i = 0; i < SONGS.length; i++) if (SONGS[i].tid === tid) return SONGS[i];
+  return null;
+}
+function srkOpenRanking(fallbackHtml) {
+  var song = (typeof SONGS !== "undefined") ? SONGS[P.selSong] : null;
+  if (!song || typeof song.tid !== "number") { _srkOpenSongInfoOrig("ランキング", fallbackHtml || ""); return; }
+  var av = (typeof availDiffs === "function") ? availDiffs(song) : Object.keys(song.diffs || {});
+  var d0 = av.indexOf(P.diff) >= 0 ? P.diff : (av[0] || P.diff);
+  SRK_VIEW = { tid: song.tid, diff: d0, page: 0, data: null, loading: true, error: "" };
+  srkRenderRanking();
+  srkFetchRanking();
+}
+function srkFetchRanking() {
+  var v = SRK_VIEW; if (!v) return;
+  var base = typeof evtApiBase === "function" ? evtApiBase() : "";
+  if (!base) { v.loading = false; v.error = "noserver"; srkRenderRanking(); return; }
+  if (typeof evtLoad === "function") evtLoad();
+  var token = (typeof EV !== "undefined" && EV && EV.token) ? EV.token : "";
+  fetch(base + "/song-ranking?track=" + v.tid + "&diff=" + encodeURIComponent(v.diff) + "&token=" + encodeURIComponent(token))
+  .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+  .then(function (res) {
+    if (!SRK_VIEW || SRK_VIEW.tid !== v.tid || SRK_VIEW.diff !== v.diff) return;
+    SRK_VIEW.loading = false;
+    if (res.ok && res.j && Array.isArray(res.j.list)) { SRK_VIEW.data = res.j; SRK_VIEW.error = ""; }
+    else SRK_VIEW.error = "fetch";
+    srkRenderRanking();
+  }).catch(function () {
+    if (!SRK_VIEW) return;
+    SRK_VIEW.loading = false; SRK_VIEW.error = "fetch"; srkRenderRanking();
+  });
+}
+function srkSetDiff(d) {
+  if (!SRK_VIEW) return;
+  SRK_VIEW.diff = d; SRK_VIEW.page = 0; SRK_VIEW.data = null; SRK_VIEW.loading = true; SRK_VIEW.error = "";
+  srkRenderRanking(); srkFetchRanking();
+}
+function srkSetPage(p) { if (!SRK_VIEW) return; SRK_VIEW.page = p; srkRenderRanking(); }
+function srkRenderRanking() {
+  var v = SRK_VIEW; if (!v) return;
+  var song = srkSongByTid(v.tid);
+  if (typeof evtLoad === "function") evtLoad();
+  var hasToken = !!(typeof EV !== "undefined" && EV && EV.token);
+  var html = "";
+  html += '<p class="si-note" style="margin:0 0 6px">「' + srkEsc(song ? song.title : "") + "」のユーザーランキング（" + v.diff + "）です。</p>";
+  /* 難易度タブ（その曲にある難易度だけ・本家の並び順） */
+  var av = song && typeof availDiffs === "function" ? availDiffs(song) : [v.diff];
+  var ordered = [];
+  if (typeof DIFFS !== "undefined") DIFFS.forEach(function (d) { if (av.indexOf(d.id) >= 0) ordered.push(d.id); });
+  if (!ordered.length) ordered = av;
+  html += '<div class="srk-diffs">' + ordered.map(function (d) {
+    return '<button class="btn' + (d === v.diff ? "" : " ghost") + '" onclick="srkSetDiff(\'' + d + "')\">" + d + "</button>";
+  }).join("") + "</div>";
+  if (!hasToken) {
+    html += '<p class="si-note">ランキングに参加するには参加登録が必要です。イベント画面で名前を登録すると、そのまま参加できます（登録は共通で、二重登録にはなりません）。</p>'
+      + '<p><button class="btn" onclick="closeSongInfo(); show(\'event\')">参加登録へ</button></p>';
+  }
+  if (v.loading) {
+    html += '<p class="si-note">読み込み中…</p>';
+  } else if (v.error) {
+    var best = song && typeof P !== "undefined" && P.best ? P.best[song.id + "/" + v.diff] : null;
+    html += '<p class="si-note">' + (v.error === "noserver" ? "スコア共有サーバーに接続していません。" : "ランキングを取得できませんでした（接続を確認してください）。")
+      + "あなたのベストスコア（" + v.diff + "）： " + (best ? best.score.toLocaleString() : "まだ記録がありません") + "</p>";
+  } else if (v.data) {
+    var j = v.data;
+    if (j.me) {
+      html += '<p class="srk-me">あなた（' + srkEsc(j.me.name) + "）： 第 " + j.me.rank + " 位（参加 " + j.me.total + " 人）　ベストスコア " + (j.me.score || 0).toLocaleString() + "</p>";
+    } else if (hasToken) {
+      html += '<p class="si-note">あなたの記録はまだありません。この曲（' + v.diff + "）をクリアすると載ります。</p>";
+    }
+    var list = j.list || [];
+    if (!list.length) {
+      html += '<p class="si-note">まだ誰の記録もありません。最初の記録を作りましょう。</p>';
+    } else {
+      var per = 10, pages = Math.ceil(list.length / per);
+      if (v.page >= pages) v.page = pages - 1;
+      if (v.page < 0) v.page = 0;
+      var start = v.page * per;
+      html += '<table class="si-table"><tr><th>順位</th><th>名前</th><th>スコア</th></tr>';
+      list.slice(start, start + per).forEach(function (row, i2) {
+        var rank = start + i2 + 1;
+        var mine = j.me && rank === j.me.rank;
+        html += "<tr" + (mine ? ' class="srk-mine"' : "") + "><td>" + rank + "</td><td>" + srkEsc(row.name) + "</td><td>" + (row.score || 0).toLocaleString() + "</td></tr>";
+      });
+      html += "</table>";
+      html += '<div class="srk-pager">'
+        + '<button class="btn ghost"' + (v.page <= 0 ? " disabled" : ' onclick="srkSetPage(' + (v.page - 1) + ')"') + ">＜ 前へ</button>"
+        + "<span>" + (start + 1) + "〜" + Math.min(start + per, list.length) + "位 / 全" + list.length + "人（" + (v.page + 1) + "/" + pages + "ページ）</span>"
+        + '<button class="btn ghost"' + (v.page >= pages - 1 ? " disabled" : ' onclick="srkSetPage(' + (v.page + 1) + ')"') + ">次へ ＞</button></div>";
+    }
+  }
+  _srkOpenSongInfoOrig("ランキング", html);
+}
+if (typeof openSongInfo === "function") {
+  var _srkOpenSongInfoOrig = openSongInfo;
+  openSongInfo = function (title, html) {
+    if (title === "ランキング") { srkOpenRanking(html); return; }
+    _srkOpenSongInfoOrig(title, html);
+  };
+}
+
+/* 起動時：未送信の控えがあれば送る */
+try {
+  srkLoad();
+  srkFlush();
+  setInterval(function () { try { srkFlush(); } catch (e) {} }, 60000);
+} catch (e) {}
+</script>
 </body>
 </html>
