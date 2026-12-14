@@ -822,6 +822,33 @@
         #view-unit .member-slot .mattr{ font-size:9px; }
         #view-unit .member-slot .ctag{ font-size:8px; min-height:10px; }
         #view-unit .home-panel{ padding:8px 10px; }
+        /* 部員一覧（背の低い画面）：単列のままでは見出し・所持数・編成ボタン・
+           並べ替えが場所を取り切り、一覧が帯状（実測65px）に潰れて1行分しか
+           見えず、実質一覧として機能しない。操作部を左列に寄せ、一覧には
+           残りの全高を使わせる（曲選択・ホームの詰め方と同じ2列化）。 */
+        #view-members.active{
+          display:grid; grid-template-columns:224px minmax(0,1fr);
+          grid-template-rows:auto auto auto minmax(0,1fr);
+          grid-template-areas:"title list" "count list" "goto list" "sort list";
+          column-gap:10px; padding:8px 10px;
+        }
+        #view-members .sec-title{ grid-area:title; margin-bottom:4px; }
+        #view-members #memberCount{ grid-area:count; text-align:left; margin:0 0 6px; }
+        #view-members .member-goto-unit{ grid-area:goto; margin:0 0 6px; width:auto; max-width:none; }
+        #view-members #memberSortBar{ grid-area:sort; min-height:0; overflow-y:auto; }
+        #view-members #memberSortBar .sort-bar{ flex-direction:column; align-items:stretch; flex-wrap:nowrap; margin:0; max-width:none; }
+        #view-members #memberList{ grid-area:list; width:auto; max-width:none; margin:0; }
+        /* ユニット編成（背の低い画面）：固定部（バー＋編成列＋合計）が場所を
+           取り切り、詳細（入れ替えるボタンがある所）が画面外へ押し出されて
+           編成できない。勧誘・設定と同じく、入りきらない場合はビューの内側
+           だけをスクロール可にし、詳細は自然な高さで全てに届く形にする。 */
+        #view-unit{ overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+        #view-unit #unitDetail{ flex:0 0 auto; overflow-y:visible; }
+        /* 編成ピッカー（背の低い画面）：パネル全体ではなくリストだけが枠内
+           スクロールする形にし、見出し・検索・並べ替えは固定する。全件展開すると
+           パネルのスクロール高が数十万px級になり、端末側の描画上限に触れるため。 */
+        #pickModal .cm-panel{ display:flex; flex-direction:column; }
+        #pickModal #pickList{ flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
       }
       #app.rot #statusbar{ padding:4px 10px; }
       #app.rot #statusbar .avatar{ width:44px; height:44px; }
@@ -868,6 +895,24 @@
       #app.rot #view-unit .member-slot .mattr{ font-size:9px; }
       #app.rot #view-unit .member-slot .ctag{ font-size:8px; min-height:10px; }
       #app.rot #view-unit .home-panel{ padding:8px 10px; }
+      /* 部員一覧・ユニット編成・編成ピッカーの2列化（回転表示側にも同じ詰め方。
+         理由は @media (max-height:520px) 側の同名規則と同じ） */
+      #app.rot #view-members.active{
+        display:grid; grid-template-columns:224px minmax(0,1fr);
+        grid-template-rows:auto auto auto minmax(0,1fr);
+        grid-template-areas:"title list" "count list" "goto list" "sort list";
+        column-gap:10px; padding:8px 10px;
+      }
+      #app.rot #view-members .sec-title{ grid-area:title; margin-bottom:4px; }
+      #app.rot #view-members #memberCount{ grid-area:count; text-align:left; margin:0 0 6px; }
+      #app.rot #view-members .member-goto-unit{ grid-area:goto; margin:0 0 6px; width:auto; max-width:none; }
+      #app.rot #view-members #memberSortBar{ grid-area:sort; min-height:0; overflow-y:auto; }
+      #app.rot #view-members #memberSortBar .sort-bar{ flex-direction:column; align-items:stretch; flex-wrap:nowrap; margin:0; max-width:none; }
+      #app.rot #view-members #memberList{ grid-area:list; width:auto; max-width:none; margin:0; }
+      #app.rot #view-unit{ overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
+      #app.rot #view-unit #unitDetail{ flex:0 0 auto; overflow-y:visible; }
+      #app.rot #pickModal .cm-panel{ display:flex; flex-direction:column; }
+      #app.rot #pickModal #pickList{ flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; }
 
       /* ホーム（背の低い画面／回転表示）：ステージ＋操作列の下に、2枚のパネルを
          横並びの固定高で置く。各パネルは内部スクロールで全件たどれる。 */
