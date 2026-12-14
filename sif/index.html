@@ -8550,9 +8550,40 @@ $("continueBtn").addEventListener("click", function(){
   if (liveEndTapGuard()) return;
   continueLive();
 });
+/* 「もう一度」（失敗画面／リザルト画面）の再開も、選曲画面からの開始と
+   同じ経路で LP を消費する（先生の報告 2026-12-15：LP0 でも「もう一度」で
+   無料で遊べてしまい、消費した LP が実質戻る欠損の修理）。
+   LP が足りなければ開始せず、回復モーダルを出す。回復したらそのまま再開する
+   （startBtn と同じ流儀）。イベント曲の再開はマカロンも再消費する
+   （evtPlay と同じ規則。消費量そのものは変えない）。 */
+function restartLive(endCurrent){
+  if (!G || !G.song){ show("select"); return; }
+  var song = G.song, diff = G.diff, cd = G.chartData, wasEvt = !!G.evtEvent;
+  var lpCost = liveLp(song, diff.id);
+  var mCost = 0;
+  if (wasEvt && typeof EVT_TABLE !== "undefined" && EVT_TABLE[diff.id]) mCost = EVT_TABLE[diff.id].cost;
+  if (wasEvt && mCost && typeof evtLoad === "function"){
+    evtLoad();
+    if (!EV || EV.macarons < mCost){ toast("マカロンが足りません（あと " + (mCost - (EV ? EV.macarons : 0)) + " 個）。通常ライブで集めましょう"); return; }
+  }
+  var proceed = function(){
+    if (wasEvt && mCost){
+      if (typeof evtLoad === "function") evtLoad();
+      if (!EV || EV.macarons < mCost){ toast("マカロンが足りません"); return; }
+      EV.macarons -= mCost; evtSave();
+    }
+    P.lp = Math.max(0, P.lp - lpCost); renderStatus();   /* renderStatus 内で保存まで行う */
+    if (endCurrent) endLiveCommon();
+    startLive(song, diff, cd);
+    if (wasEvt && G) G.evtEvent = true;
+  };
+  /* 本家仕様（ヘルプ「LP」：LPが足りないとライブができない） */
+  if (P.lp < lpCost){ openLpModal(proceed, true); return; }
+  proceed();
+}
 $("retryBtn").addEventListener("click", function(){
   if (liveEndTapGuard()) return;
-  var s = G.song, d = G.diff, cd = G.chartData; endLiveCommon(); startLive(s, d, cd);
+  restartLive(true);
 });
 $("failBackBtn").addEventListener("click", function(){
   if (liveEndTapGuard()) return;
@@ -8560,7 +8591,7 @@ $("failBackBtn").addEventListener("click", function(){
 });
 $("againBtn").addEventListener("click", function(){
   if (liveEndTapGuard()) return;
-  if (G && G.song) startLive(G.song, G.diff, G.chartData);
+  if (G && G.song) restartLive(false);
   else show("select");
 });
 $("toSelectBtn").addEventListener("click", function(){ if (liveEndTapGuard()) return; show("select"); });
