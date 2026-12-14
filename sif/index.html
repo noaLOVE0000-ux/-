@@ -3113,6 +3113,25 @@ function homeCharaHTML(cc){
   }
   return cardImgHTML(cc, 'class="home-cardimg" alt="' + cc.name + '"');
 }
+/* おすすめ等から特定の曲へ直接飛ぶ。対象曲が現在の切替（通常／特別・
+   グループ・属性・検索）で隠れていると、選曲画面は対象曲を見つけられず
+   先頭の曲に落ちて「押してもその曲へ飛べない」状態になっていた
+   （おすすめ8曲のうち5曲は Mix＝特別楽曲で、既定の通常楽曲表示では
+   常に対象外だった。先生の実機報告 2026-12-15）。
+   本家の流儀どおり、押した曲がそのまま中央に選ばれるよう、対象曲が
+   見える状態へ切替を合わせてから選曲画面を開く。 */
+function jumpToSong(i){
+  var s = SONGS[i]; if (!s) return;
+  songTypeFilter = isSpecialSong(s) ? "special" : "normal";
+  if (songGroupFilter !== null && SONG_GROUP[s.tid] !== songGroupFilter) songGroupFilter = null;
+  if (songAttrFilter !== null && s.attr !== songAttrFilter) songAttrFilter = null;
+  if (songQuery){
+    songQuery = "";
+    var si = $("songSearch"); if (si) si.value = "";
+  }
+  P.selSong = i;
+  show("select");
+}
 function renderHome(){
   fitStage();  // ホーム舞台の全面レイヤー用に --hdrH/--ftrH を最新化する
   var cc = centerCard();
@@ -3142,7 +3161,7 @@ function renderHome(){
     b.className = "rec-song";
     b.innerHTML = '<span class="mini-jacket" style="background:linear-gradient(135deg,'+s.jacket.from+','+s.jacket.to+')">'+s.icon+jacketImgHTML(s, "jacket-img")+'</span>'
       + '<span>'+s.title+'</span><span style="margin-left:auto;color:var(--ink-soft);font-size:11px">BPM '+s.bpm+'</span>';
-    b.addEventListener("click", function(){ P.selSong = i; show("select"); });
+    b.addEventListener("click", function(){ jumpToSong(i); });
     rec.appendChild(b);
   });
   renderStatus();
