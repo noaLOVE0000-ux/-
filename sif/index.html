@@ -8769,7 +8769,7 @@ var EVT_START = Date.parse("2026-12-30T15:00:00+09:00");
 var EVT_END = Date.parse("2027-01-06T15:00:00+09:00"); /* exclusive（表示は 1/6 14:59 まで） */
 var EVT_SONG_TID = 3; /* Snow halation（先生承認 2026-12-15） */
 var EVT_API_BASE = "https://sif-event.dango-love-love.workers.dev"; /* スコア共有 Worker（Cloudflare・2026-12-15 接続）。空＝スコア共有なし（ローカル動作） */
-var EVT_SR_UNIT_ID = 9001; /* ランキング報酬SR＝新規カード「μ's 9人集合」（unitId 9001・SR・クール）。先生の指定（2026-12-15）で新規作成。ポイント到達報酬では配らない（先生指示 2026-12-15：SRはランキング1位・2〜3位のみ） */
+var EVT_SR_UNIT_ID = 9001; /* ランキング報酬SR＝新規カード「μ's 9人集合」（unitId 9001・SR・クール）。先生の指定（2026-12-15）で新規作成。ポイント到達報酬では配らない（先生指示 2026-12-15：SRはランキング順位のみ。範囲は先生決定 2026-12-15 で1〜5位に拡大） */
 /* 本家実数値（event_marathon_live_m、マカロンイベント event_id=4）：
 EASY 消費15 → C1/B5/A10/S20、NORMAL 消費30 → C5/B10/A20/S40、HARD 消費45 → C10/B20/A40/S100。
 EXPERT／MASTER は本家に表が無いため、同じ増加パターンで拡張した値（報告書に明記）：
@@ -8797,8 +8797,10 @@ var EVT_MILESTONES = [
 { pt: 5000, kind: "title", amount: 900001, label: "イベント到達報酬（5,000pt）"}
 ];
 var EVT_TITLES = { 900001: "マカロンマスター", 900002: "マカロンチャンピオン"};
-/* ランキング報酬（ポイント順位・先生承認済み）：
-1位＝称号「マカロンチャンピオン」＋ラブカストーン×5／2〜3位＝×3／4位以下・参加者全員＝×1 */
+/* ランキング報酬（ポイント順位・ボット込みの全体順位で判定。先生決定 2026-12-15）：
+1位＝称号「マカロンチャンピオン」＋ラブカストーン×5＋SR／2〜3位＝×3＋SR／
+4〜5位＝×1（参加賞分）＋SR／6位以下・参加者全員＝×1（参加賞）。
+称号とストーンの段は従来どおりで、SRの範囲だけ1〜5位に広げた */
 
 var EV = null;
 function evtDefaultState() {
@@ -9016,6 +9018,10 @@ evtGrantTitle(900002);
 } else if (rank <= 3) {
 deliverPresent("gems", 3, "イベント ランキング報酬（第" + rank + "位）");
 deliverPresent("unit", EVT_SR_UNIT_ID, "イベント ランキング報酬（第" + rank + "位）");
+} else if (rank <= 5) {
+/* SRの範囲は1〜5位（先生決定 2026-12-15）。ストーンは参加賞分×1のまま */
+deliverPresent("gems", 1, "イベント ランキング報酬（第" + rank + "位）");
+deliverPresent("unit", EVT_SR_UNIT_ID, "イベント ランキング報酬（第" + rank + "位）");
 } else {
 deliverPresent("gems", 1, "イベント ランキング報酬（参加賞）");
 }
@@ -9166,7 +9172,8 @@ html += '<div class="evt-rw' + (got? " got": "") + '"><span>' + m.pt.toLocaleStr
 html += "<b>ランキング報酬（終了後）</b>"
 + '<div class="evt-rw"><span>1位</span><span>称号「マカロンチャンピオン」＋ラブカストーン ×5＋イベントSR「μ\'s」</span><span></span></div>'
 + '<div class="evt-rw"><span>2〜3位</span><span>ラブカストーン ×3＋イベントSR「μ\'s」</span><span></span></div>'
-+ '<div class="evt-rw"><span>4位以下・参加者全員</span><span>ラブカストーン ×1（参加賞）</span><span></span></div>';
++ '<div class="evt-rw"><span>4〜5位</span><span>ラブカストーン ×1＋イベントSR「μ\'s」</span><span></span></div>'
++ '<div class="evt-rw"><span>6位以下・参加者全員</span><span>ラブカストーン ×1（参加賞）</span><span></span></div>';
 if (ph === "ended") {
 if (EV.rankClaimed) html += '<p class="evt-me">ランキング報酬は受け取り済みです（第' + EV.finalRank + "位）。プレゼントボックスを確認してください。</p>";
 else html += '<button class="btn" onclick="evtClaimRankingReward()">ランキング報酬を受け取る</button>';
