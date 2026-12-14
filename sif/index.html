@@ -559,9 +559,10 @@
         text-shadow:0 2px 0 var(--pink-d), 0 4px 12px rgba(0,0,0,.45);
       }
       #comboBox.show{ opacity:1; }
-      #comboNum{ display:flex; justify-content:flex-end; width:196px; line-height:1; font-variant-numeric:tabular-nums; }
-      #comboNum .cdig{ font-size:44px; font-weight:800; display:inline-block; transform-origin:50% 85%; }
-      #comboBox .clabel{ font-size:20px; font-weight:800; letter-spacing:.08em; margin-left:10px; transform-origin:50% 85%; }
+      #comboNum{ display:flex; justify-content:flex-end; align-items:center; width:196px; line-height:1; }
+      #comboNum .cdig{ display:inline-block; transform-origin:50% 85%; }
+      #comboBox .clabel{ margin-left:10px; transform-origin:50% 85%; line-height:1; }
+      #comboBox .clabel img{ display:block; }
       #comboFlash{
         position:absolute; z-index:6; transform:translate(-50%,-50%);
         text-align:center; pointer-events:none; opacity:0;
@@ -1482,7 +1483,7 @@
             </div>
             <button id="pauseBtn" aria-label="長押しで一時停止" title="長押しで一時停止">II</button>
             <button id="autoLiveBtn" aria-label="オートプレイのオン・オフ" title="オートプレイのオン・オフ">AUTO OFF</button>
-            <div id="comboBox"><div id="comboNum"></div><div class="clabel">COMBO</div></div>
+            <div id="comboBox"><div id="comboNum"></div><div class="clabel"><img id="comboWord" alt="COMBO"></div></div>
             <div id="comboFlash"></div>
             <div id="feverBanner">FEVER TIME!</div>
             <div id="skillCutin" aria-hidden="true"><span class="sc-art"><img class="sc-img" alt=""></span><span class="sc-art"><img class="sc-img" alt=""></span><span class="sc-art"><img class="sc-img" alt=""></span></div>
@@ -7101,20 +7102,42 @@ function updateHUD(){
    ・数字は桁ごとに独立表示。コンボが増えるたび、本家は全桁のクリップを gotoFrame で
      巻き戻して出現アニメを頭から再生する → ここでも全桁＋COMBO文字を毎回ポップさせる。
    ・表示条件は本家どおり combo>=1（従来の >=2 から変更）。
-   ・通常カウンタの色は本家どおり白（生成時に SWFPlayer.setColor(176, 0xFFFFFF)＝色調なし）。
-     色が変わるのは下の節目表示で、節目ごとに決まった色の大きな数字が出る。
+   ・通常カウンタの数字と COMBO 文字は、本家素材 ef_301 の色レベルで色が変わる
+     （先生指摘 2026-12-14「桁ごとに色変えて欲しい。本家にあった」→ 再調査で裏付け）。
+     本家 combo.lua にはレベル表 {0:1, 50:2, 100:3, 200:4, 300:5, 400:6, 500:7, 600:8,
+     1000:9, 2000:10} があり、コンボが表の値に達すると桁プレイヤーをシンボル
+     ef_301_<レベル> で作り直す。数字画像はレベルごとに色違い（1=白, 2=水色, 3=薄黄,
+     4=ピンク, 5=緑, 6=マゼンタ, 7=赤, 8=薄ラベンダー, 9=黄, 10=薄青）で、
+     色は次の節目まで続く。ここでも本家画像そのものを使い、レベルで切り替える。
+     （初回調査で「白固定」としたのは setColor だけを見た誤り。桁グリフ実体は
+     ef_301 の色別画像だった。詳細は combo_color_digit_report.md）
    ・節目 50/100/200…2500 では本家素材そのもの（ef_3xx の数字画像。色は素材に焼き込み済み）が
      専用アンカー位置にポップし、星粒 ef_301 が周りに飛ぶ。combo の文字画像 _001 は
      本家 flsh が参照する節目（50/100/200/300/400/500/600/1000/2000）だけ数字の下に出す。
    ・色付きの節目表示は、その節目のコンボ値でいる間だけ（先生指摘 2026-12-14）。
      本家 Lua（m_live/combo.lua）でも節目プレイヤーは節目ちょうどのコンボでだけ
-     gotoFrame され、それ以外のコンボでは通常カウンタ（白）だけが更新される。
-     ここでもコンボが節目を過ぎた瞬間に節目表示を消し、通常色だけに戻す。
+     gotoFrame され、それ以外のコンボでは通常カウンタだけが更新される。
+     ここでもコンボが節目を過ぎた瞬間に節目表示を消し、通常カウンタだけに戻す
+     （通常カウンタの色は上記レベルの色のまま。節目表示とは別系統）。
      節目ちょうどでコンボが止まっている間は、従来どおり表示側の時間上限（約1秒）で消える。 */
 var COMBO_FLASH = {50:"ef_302",100:"ef_303",200:"ef_304",300:"ef_335",400:"ef_336",500:"ef_337",600:"ef_338",700:"ef_339",800:"ef_340",900:"ef_341",1000:"ef_342",1100:"ef_343",1200:"ef_344",1300:"ef_345",1400:"ef_346",1500:"ef_347",1600:"ef_360",1700:"ef_361",1800:"ef_362",1900:"ef_363",2000:"ef_364",2100:"ef_365",2200:"ef_366",2300:"ef_367",2400:"ef_368",2500:"ef_369"};
 var COMBO_FLASH_WORD = {50:1,100:1,200:1,300:1,400:1,500:1,600:1,1000:1,2000:1};
 var COMBO_FLASH_POS = {50:[50.8,42.5],100:[50.4,42.8],1000:[51.25,43.75]}; /* 専用アンカー実測（ステージ%）。200-900は [50.2,43.4]、1100以上は1000と同一 */
 var COMBO_PTCL = ["ef_301_000","ef_301_014","ef_301_028","ef_301_042","ef_301_056","ef_301_070","ef_301_084","ef_301_098"];
+/* 通常カウンタの色レベル（本家 combo.lua のレベル表と ef_301 シンボル選択の再現）。
+   レベルはコンボが表の値に達した時に切り替わり、次の節目までその色が続く。 */
+var COMBO_LEVEL_KEYS = [0, 50, 100, 200, 300, 400, 500, 600, 1000, 2000];
+function comboLevelFor(c){
+  var lv = 1;
+  for (var i = 0; i < COMBO_LEVEL_KEYS.length; i++) if (c >= COMBO_LEVEL_KEYS[i]) lv = i + 1;
+  return lv;
+}
+function comboDigitSrc(lv, d){
+  var n = lv < 10 ? (lv - 1) * 10 + d : 91 + d;
+  return ASSET_BASE + "live/combo/ef_301_" + ("00" + n).slice(-3) + ".png";
+}
+var COMBO_WORD_SRC = {1:"ef_301_090", 2:"ef_302_001", 3:"ef_303_001", 4:"ef_304_001", 5:"ef_335_001", 6:"ef_336_001", 7:"ef_337_001", 8:"ef_338_001", 9:"ef_342_001", 10:"ef_364_001"};
+var _comboLevel = 0; /* 表示中の色レベル。0 = 未表示（次回必ず組み直す） */
 var _comboShown = -1, _comboPreloaded = false;
 var _flashCombo = -1; /* 表示中の節目表示が属するコンボ値。-1 = 節目表示なし */
 function hideComboFlash(){
@@ -7140,6 +7163,8 @@ function preloadComboAssets(){
       if (COMBO_FLASH_WORD[k]){ var iw = new Image(); iw.src = ASSET_BASE + "live/combo/" + COMBO_FLASH[k] + "_001.png"; }
     });
     COMBO_PTCL.forEach(function(n){ var ip = new Image(); ip.src = ASSET_BASE + "live/combo/" + n + ".png"; });
+    for (var n = 0; n <= 100; n++){ var idg = new Image(); idg.src = ASSET_BASE + "live/combo/ef_301_" + ("00" + n).slice(-3) + ".png"; }
+    Object.keys(COMBO_WORD_SRC).forEach(function(k){ var iwd = new Image(); iwd.src = ASSET_BASE + "live/combo/" + COMBO_WORD_SRC[k] + ".png"; });
   } catch(e){}
 }
 function updateComboView(){
@@ -7149,6 +7174,7 @@ function updateComboView(){
     cb.classList.remove("show");
     if (_comboShown !== -1){
       _comboShown = -1;
+      _comboLevel = 0;
       hideComboFlash();
     }
     return;
@@ -7157,16 +7183,26 @@ function updateComboView(){
   cb.classList.add("show");
   if (c === _comboShown) return;
   var prev = _comboShown; _comboShown = c;
-  /* 節目を過ぎたら色付き表示はその瞬間に終わり、通常カウンタ（白）だけに戻る */
+  /* 節目を過ぎたら色付き表示はその瞬間に終わり、通常カウンタだけに戻る */
   if (_flashCombo >= 0 && c !== _flashCombo) hideComboFlash();
-  var num = $("comboNum"), s = String(c);
-  if (num.getAttribute("data-v") !== s){
+  var num = $("comboNum"), s = String(c), lv = comboLevelFor(c);
+  if (num.getAttribute("data-v") !== s || lv !== _comboLevel){
     num.setAttribute("data-v", s);
+    _comboLevel = lv;
+    var H = stage ? stage.clientHeight : 540;
+    var dh = Math.round(H * 48 / 640);
     num.innerHTML = "";
     for (var i = 0; i < s.length; i++){
-      var sp = document.createElement("span");
-      sp.className = "cdig"; sp.textContent = s[i];
-      num.appendChild(sp);
+      var im = document.createElement("img");
+      im.className = "cdig"; im.alt = "";
+      im.src = comboDigitSrc(lv, +s[i]);
+      im.style.height = dh + "px"; im.style.width = dh + "px";
+      num.appendChild(im);
+    }
+    var wd = $("comboWord");
+    if (wd){
+      wd.src = ASSET_BASE + "live/combo/" + COMBO_WORD_SRC[lv] + ".png";
+      wd.style.height = Math.round(H * 34 / 640) + "px"; wd.style.width = "auto";
     }
   }
   if (prev >= 0 && c > prev){
