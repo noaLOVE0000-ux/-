@@ -928,8 +928,12 @@
       @media (max-height:520px){
         /* 舞台は左列の2行にまたがらせ、立ち絵が舞台の高さいっぱいに大きく
            中央へ収まるようにする（下部に小さく沈ませない）。おすすめは右列の
-           2行にまたがらせ、曲リストはパネル内で縦スクロールさせる */
-        #view-home{
+           2行にまたがらせ、曲リストはパネル内で縦スクロールさせる。
+           ※セレクタは #view-home.active にすること。基本規則が
+           #view-home.active（ID+クラス）でグリッドを決めているため、
+           #view-home（IDのみ）では詳細度で負けて配置が一切効かない
+           （横向きでおすすめ欄が帯状に潰れた原因）。 */
+        #view-home.active{
           grid-template-columns:1.5fr 1fr;
           grid-template-rows:auto minmax(0,1fr) minmax(0,1fr);
           grid-template-areas:"stage actions" "stage rec" "how rec";
@@ -945,8 +949,11 @@
         /* 背の低い画面では、おすすめ全曲がパネル内に収まってそのままタップできる
            よう、2カラムの小型表示にする（1カラムの縦スクロールだと回転表示の
            フォン幅で下の曲に届かないため）。ジャケットは正方形のままにする */
-        #view-home #recList{ display:grid; grid-template-columns:repeat(3,1fr); gap:3px; overflow-x:hidden; overflow-y:auto; align-content:start; }
-        #view-home .rec-song{ min-height:36px; padding:2px 4px; font-size:11px; gap:5px; min-width:0; flex:0 0 auto; }
+        #view-home #recList{ display:grid; grid-template-columns:repeat(3,1fr); gap:2px; overflow-x:hidden; overflow-y:auto; align-content:start; }
+        /* 行高はジャケット28px＋上下パディングで収まる 33px に詰める
+           （36px だと3行目が約10pxだけパネル下へはみ出して帯状に見えるため。
+           全8曲がスクロールなしで収まることを実測で確認済み） */
+        #view-home .rec-song{ min-height:33px; padding:2px 4px; font-size:11px; gap:5px; min-width:0; flex:0 0 auto; }
         #view-home .rec-song .mini-jacket{ width:28px; height:28px; min-width:28px; min-height:28px; flex:0 0 28px; font-size:12px; border-radius:7px; }
         #view-home .rec-song > span:nth-child(2){ display:block; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         #view-home .rec-song > span:nth-child(3){ display:none; }
@@ -1030,7 +1037,7 @@
     .gfx-balloon::after{ content:""; position:absolute; left:24px; bottom:-8px; border:9px solid transparent; border-top-color:#fff; border-bottom:0; }
     .gfx-single{ position:absolute; inset:0; display:none; align-items:center; justify-content:center; padding:18px; box-sizing:border-box; }
     .gfx-single.on{ display:flex; }
-    .gfx-scard{ position:relative; width:min(228px,54vw); text-align:center; animation:gfxIn .38s cubic-bezier(.2,1.3,.4,1) both; }
+    .gfx-scard{ position:relative; width:228px; max-width:56%; text-align:center; animation:gfxIn .38s cubic-bezier(.2,1.3,.4,1) both; }
     .gfx-simgwrap{ position:relative; }
     .gfx-simgwrap img.gfx-simg{ width:100%; height:auto; aspect-ratio:448/630; object-fit:contain; display:block; border-radius:10px; }
     .gfx-simgwrap img.gfx-sframe{ position:absolute; inset:0; width:100%; height:100%; object-fit:fill; pointer-events:none; }
@@ -1043,10 +1050,10 @@
     @keyframes awkFlash{ 0%{ opacity:0; } 25%{ opacity:.95; } 100%{ opacity:0; } }
     .gfx-spark{ position:absolute; background-size:contain; background-repeat:no-repeat; background-position:center; animation:gfxSpark 1.15s ease-in-out infinite; pointer-events:none; }
     @keyframes gfxSpark{ 0%,100%{ transform:scale(.7) rotate(0deg); opacity:.5; } 50%{ transform:scale(1.15) rotate(25deg); opacity:1; } }
-    .gfx-cards{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; flex-wrap:wrap; gap:10px; padding:18px; box-sizing:border-box; }
-    .gfx-card{ position:relative; width:min(168px,38vw); animation:gfxIn .38s cubic-bezier(.2,1.3,.4,1) both; }
+    .gfx-cards{ position:absolute; inset:0; display:grid; grid-template-columns:repeat(5,1fr); align-content:center; gap:10px; padding:18px; box-sizing:border-box; max-width:596px; margin:0 auto; }
+    .gfx-card{ position:relative; width:100%; animation:gfxIn .38s cubic-bezier(.2,1.3,.4,1) both; }
     .gfx-card img{ width:100%; height:auto; aspect-ratio:448/630; object-fit:contain; display:block; border-radius:10px; }
-    .gfx-cards.multi .gfx-card{ width:min(104px,17vw); }
+    .gfx-cards.multi .gfx-card{ width:100%; }
     .gfx-new{ position:absolute; top:-8px; left:-6px; z-index:2; background:linear-gradient(180deg,#ff7eb0,#ff4d94); color:#fff; font-weight:900; font-size:12px; padding:2px 9px; border-radius:999px; box-shadow:0 3px 8px rgba(0,0,0,.35); transform:rotate(-8deg); }
     @keyframes gfxIn{ 0%{ transform:scale(.5) translateY(26px); opacity:0; } 100%{ transform:scale(1) translateY(0); opacity:1; } }
     .gfx-hint{ position:absolute; left:0; right:0; bottom:calc(14px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px))); text-align:center; color:rgba(255,255,255,.85); font-weight:800; font-size:13px; text-shadow:0 2px 6px rgba(0,0,0,.6); pointer-events:none; }
@@ -2653,11 +2660,30 @@ window.__songPreview = {
    ブラウザの自動再生制限のため、最初のタップ以降に再生を始める。
    ライブ画面では曲が流れるので止める。音量とミュートはステータスバーの操作で変更できる。 */
 var bgmEl = null, bgmStarted = false, bgmMuted = false;
+var bgmRetryTimer = null;
 function bgmUpdate(){
   if (!bgmEl || !bgmStarted || bgmMuted) return;
   if (typeof pvWanted !== "undefined" && pvWanted){ bgmEl.pause(); return; }  /* 試聴中はホームBGMを鳴らさない（同時に1つだけ） */
   if (typeof curView !== "undefined" && curView === "live"){ bgmEl.pause(); return; }
-  if (bgmEl.paused){ var p = bgmEl.play(); if (p && p.catch) p.catch(function(){}); }
+  if (bgmEl.paused){
+    var p = bgmEl.play(); if (p && p.catch) p.catch(function(){});
+    /* iOS では play() がエラーもなく黙って失敗し、要素が止まったままに
+       なることがある。少し置いても再生が始まっていなければ、読み込み
+       し直して1回だけ再試行する（ライブ開始の見張りと同じ考え方の
+       最小版）。ストーリーBGMの再生意思がある間は二重再生になるので
+       再試行しない。 */
+    if (!bgmRetryTimer){
+      bgmRetryTimer = setTimeout(function(){
+        bgmRetryTimer = null;
+        if (!bgmEl || !bgmStarted || bgmMuted || !bgmEl.paused) return;
+        if (typeof pvWanted !== "undefined" && pvWanted) return;
+        if (typeof curView !== "undefined" && curView === "live") return;
+        if (typeof storyBgmWanted !== "undefined" && storyBgmWanted) return;
+        if (bgmEl.readyState < 2){ try{ bgmEl.load(); }catch(e){} }
+        var p2 = bgmEl.play(); if (p2 && p2.catch) p2.catch(function(){});
+      }, 900);
+    }
+  }
 }
 function bgmInit(){
   bgmEl = $("homeBgm");
@@ -4713,6 +4739,11 @@ function audioGestureRetry(){
   try{ if (window.G && G.audioEl && G.audioStarted && !G.paused && !G.over && G.audioEl.paused){ var p3 = G.audioEl.play(); if (p3 && p3.catch) p3.catch(function(){}); } }catch(e){}
   try{ if (typeof pvWanted !== "undefined" && pvWanted && pvEl && pvEl.paused){ var p4 = pvEl.play(); if (p4 && p4.catch) p4.catch(function(){}); } }catch(e){}
   try{ if (typeof voiceGestureKick === "function") voiceGestureKick(); }catch(e){}
+  /* ホームBGMもタップ救済の対象にする。これまでは最初のタップでしか
+     再生を試みなかったため、iOS で最初の play() が黙って失敗すると、
+     以後どの画面でタップしても鳴らないままだった。ストーリーBGMの
+     再生意思がある間は、そちらを優先して鳴らさない。 */
+  try{ if (!(typeof storyBgmWanted !== "undefined" && storyBgmWanted) && typeof bgmUpdate === "function") bgmUpdate(); }catch(e){}
 }
 document.addEventListener("pointerdown", function(){ audioGestureRetry(); }, true);
 /* その話で使う立ち絵を先読みして、台詞送りで切り替えが遅れないようにする */
