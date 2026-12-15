@@ -8278,6 +8278,7 @@ function contactDownLane(key, lane, x, y, perfTs){
      判定は発火しない（1経路目の処理が遅れて100msガードをすり抜けても、
      次の同レーンノーツを先食いしない） */
   var shadow = false;
+  var shadowOf = null;
   var myT0 = (typeof perfTs === "number" && perfTs > 0) ? perfTs : null;
   if (lane >= 0 && typeof x === "number"){
     var myPath = key.split(":")[0];
@@ -8293,11 +8294,24 @@ function contactDownLane(key, lane, x, y, perfTs){
            一切発火しない無反応になっていた（再現済み）。開始時刻が取れない接触同士は
            従来どおり影扱い（安全側）。保持カウントには影でも数えるので、ホールドの
            継続には影響しない。 */
-        if (myT0 === null || oc.t0 === null || oc.t0 === undefined || Math.abs(oc.t0 - myT0) <= 60){ shadow = true; break; }
+        if (myT0 === null || oc.t0 === null || oc.t0 === undefined || Math.abs(oc.t0 - myT0) <= 60){ shadow = true; shadowOf = oc; break; }
       }
     }
   }
-  contacts[key] = { lane: lane, x: (typeof x === "number" ? x : -9999), y: (typeof y === "number" ? y : -9999), shadow: shadow, t0: myT0 };
+  /* 【ホールド中の他ノーツ押下でミスが増える件 2026-12-16】固定印（holdPin）は
+     pressLane が頭を判定した瞬間に、その時点で登録済みのコンタクトにしか付かない。
+     押した指の双子経路（2経路目）は頭判定の後に登録されるためピンなしになり、
+     保持中の指のずれでそのコンタクトだけが隣レーンへ移って、隣レーンの保持
+     カウントを水増ししたり、隣レーンのホールドを勝手に開始したりして、他ノーツを
+     押す場面でホールドの MISS が増えていた（再現済み）。対策として、登録時点で
+     既にそのレーンでホールドが進行中なら最初からピンを付け、影（双子）についても
+     相手側コンタクトのピンを引き継ぐ。ピンが効くのはホールド進行中だけ
+     （contactMove 側で laneHasActiveHold を見る）ため、通常のタップやスライドの
+     付け替えには影響しない。 */
+  var startPin = false;
+  if (lane >= 0 && typeof laneHasActiveHold === "function" && laneHasActiveHold(lane)) startPin = true;
+  if (shadowOf && shadowOf.holdPin) startPin = true;
+  contacts[key] = { lane: lane, x: (typeof x === "number" ? x : -9999), y: (typeof y === "number" ? y : -9999), shadow: shadow, t0: myT0, holdPin: startPin };
   if (lane >= 0){ holdLane(lane); if (!shadow) firePress(lane, key, perfTs); }
 }
 function contactDown(key, cx, cy, perfTs){ contactDownLane(key, laneFromPoint(cx, cy), cx, cy, perfTs); }
