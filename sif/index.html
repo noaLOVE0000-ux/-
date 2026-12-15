@@ -1653,8 +1653,9 @@
         <!-- 課題 -->
         <section id="view-quests" class="view">
           <h2 class="sec-title">課題</h2>
-          <p class="sec-sub">課題を達成すると「受け取る」で称号が手に入ります。称号はプロフィールで設定でき、ホームにも表示されます。デイリー課題は日付が変わると進み具合がリセットされます。</p>
+          <p class="sec-sub">課題を達成すると「受け取る」で称号が手に入ります。称号はプロフィールで設定でき、ホームにも表示されます。デイリー課題は日付が変わると進み具合がリセットされます。受け取り可能な課題は「一括受け取り」でまとめて受け取れます。</p>
           <div class="diff-tabs" id="questTabs"></div>
+          <div style="margin:10px 0 2px"><button class="btn" id="claimAllAchBtn" style="display:none" onclick="claimAllAch()">一括受け取り</button></div>
           <div id="questList"></div>
         </section>
 
@@ -3324,6 +3325,50 @@ function jumpToSong(i){
   P.selSong = i;
   show("select");
 }
+/* ---------- おすすめの1曲：日替わり（先生指示 2026-12-15） ----------
+   2026-12-16 0時（JST）から、ホームの「おすすめの1曲」は全曲から
+   1日1曲の日替わりになる（それまでは従来どおり内蔵8曲）。
+   候補は譜面のある全曲＝455曲（公式曲＋「その他」の移植・オリジナル
+   含む。譜面が一切無い tid 760 だけは、選曲画面でも「譜面なし」に
+   なるため候補から除く）。
+   選び方：候補を固定シードでシャッフルした並びを1周分とし、
+   開始日（2026-12-16）からの日数で順に指す。同じ日なら何度開いても
+   同じ曲、前日とは必ず違う曲になり、455日で全曲がちょうど1回ずつ
+   出るので、グループや属性にも偏らない。 */
+var REC_DAILY_START = Date.UTC(2026, 11, 16) / 86400000;  // 2026-12-16 の日数番号
+var _recDailyPerm = null;
+function recDailyPerm(){
+  if (_recDailyPerm) return _recDailyPerm;
+  var pool = [];
+  SONGS.forEach(function(s, i){ if (s.diffs && Object.keys(s.diffs).length) pool.push(i); });
+  var a = 20261216 >>> 0;  // mulberry32（固定シード＝開始日）
+  function rnd(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    var t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  for (var k = pool.length - 1; k > 0; k--){
+    var j = Math.floor(rnd() * (k + 1));
+    var tmp = pool[k]; pool[k] = pool[j]; pool[j] = tmp;
+  }
+  _recDailyPerm = pool;
+  return pool;
+}
+function jstDayNum(){
+  /* JSTの日数番号：JSTで日付が変わる瞬間に+1される */
+  return Math.floor((Date.now() + 9 * 3600000) / 86400000);
+}
+function recommendIdxs(){
+  var day = jstDayNum();
+  if (day < REC_DAILY_START){
+    var out = [];
+    SONGS.forEach(function(s, i){ if (s.emb) out.push(i); });
+    return out;
+  }
+  var perm = recDailyPerm();
+  return [perm[(day - REC_DAILY_START) % perm.length]];
+}
 function renderHome(){
   fitStage();  // ホーム舞台の全面レイヤー用に --hdrH/--ftrH を最新化する
   var cc = centerCard();
@@ -3348,12 +3393,12 @@ function renderHome(){
       : (cm ? cm.lines[bubbleIdx % cm.lines.length] : (cc ? cc.rarity + "・" + cc.attr + "属性のカード" : ""));
   }
   var rec = $("recList"); rec.innerHTML = "";
-  SONGS.forEach(function(s, i){
-    if (!s.emb) return;  // おすすめは内蔵8曲（すぐ遊べる曲）
+  recommendIdxs().forEach(function(i){
+    var s = SONGS[i];
     var b = document.createElement("button");
     b.className = "rec-song";
     b.innerHTML = '<span class="mini-jacket" style="background:linear-gradient(135deg,'+s.jacket.from+','+s.jacket.to+')">'+s.icon+jacketImgHTML(s, "jacket-img")+'</span>'
-      + '<span>'+s.title+'</span><span style="margin-left:auto;color:var(--ink-soft);font-size:11px">BPM '+s.bpm+'</span>';
+      + '<span>'+s.title+'</span><span style="margin-left:auto;color:var(--ink-soft);font-size:11px">'+(s.bpm > 0 ? 'BPM '+s.bpm : s.attr)+'</span>';
     b.addEventListener("click", function(){ jumpToSong(i); });
     rec.appendChild(b);
   });
@@ -5506,7 +5551,7 @@ function derivedStats(){
   }
   return { collect: collect, awaken: awaken, bondMaxAwake: bma, levelMaxAwake: lma, byType: byType };
 }
-function achProgress(a){
+function achProgress(a, d){
   var c = a.cond || {}, k = c.k, n = c.n || 1, p = 0;
   if (k === "lives") p = P.stats.lives;
   else if (k === "livesDiff") p = P.stats.livesDiff[c.diff] || 0;
@@ -5517,7 +5562,7 @@ function achProgress(a){
   else if (k === "rank") p = P.rank;
   else if (k === "track"){ (c.sids || []).forEach(function(sid){ p += P.clears[sid] || 0; }); }
   else {
-    var d = derivedStats();
+    if (!d) d = derivedStats();
     if (k === "collect") p = d.collect;
     else if (k === "awaken") p = d.awaken;
     else if (k === "bondMaxAwake") p = d.bondMaxAwake;
@@ -5527,9 +5572,12 @@ function achProgress(a){
   return { p: Math.min(p, n), n: n, done: p >= n };
 }
 function achClaimed(a){ return P.achDone[a.id] === achPeriodKey(a); }
-function claimableCount(){
+function claimableCount(d){
+  /* derivedStats（全所持カードの走査）は1回だけ計算して全課題で使い回す。
+     以前は課題ごとに再計算していたため、受け取りのたびに重くなっていた */
+  if (!d) d = derivedStats();
   var cnt = 0;
-  ACHIEVE.list.forEach(function(a){ if (!achClaimed(a) && achProgress(a).done) cnt++; });
+  ACHIEVE.list.forEach(function(a){ if (!achClaimed(a) && achProgress(a, d).done) cnt++; });
   return cnt;
 }
 function titleName(id){
@@ -5538,13 +5586,35 @@ function titleName(id){
   return nm;
 }
 function currentTitleName(){ return P.titleId ? titleName(P.titleId) : ""; }
+function grantAch(a){
+  P.achDone[a.id] = achPeriodKey(a);
+  if (P.titles.indexOf(a.id) < 0) P.titles.push(a.id);
+}
 function claimAch(id){
   var a = null;
   ACHIEVE.list.forEach(function(x){ if (x.id === id) a = x; });
   if (!a || achClaimed(a) || !achProgress(a).done) return;
-  P.achDone[a.id] = achPeriodKey(a);
-  if (P.titles.indexOf(a.id) < 0) P.titles.push(a.id);
+  grantAch(a);
   toast("称号「" + a.title + "」を獲得しました！");
+  renderQuests(); updateHomeBadges();
+}
+/* 一括受け取り（先生指示 2026-12-15）：受け取り可能な課題を全タブ分まとめて
+   受け取る。付与の中身は個別受け取り（grantAch）と共通で、二重受け取りは
+   achClaimed の判定で防ぐ。再描画とバッジ更新は最後に1回だけ行う。 */
+function claimAllAch(){
+  var d = derivedStats();
+  var got = [];
+  ACHIEVE.list.forEach(function(a){
+    if (achClaimed(a) || !achProgress(a, d).done) return;
+    grantAch(a);
+    got.push(a.title);
+  });
+  if (!got.length) return;
+  if (got.length === 1) toast("称号「" + got[0] + "」を獲得しました！");
+  else {
+    var names = got.slice(0, 5).map(function(t){ return "「" + t + "」"; }).join("");
+    toast("まとめて受け取りました：称号 " + got.length + "件 " + names + (got.length > 5 ? " ほか" : ""));
+  }
   renderQuests(); updateHomeBadges();
 }
 var questTab = "main";
@@ -5559,10 +5629,21 @@ function renderQuests(){
   $("questTabs").innerHTML = tabs.map(function(t){
     return '<button class="' + (questTab === t[0] ? "on" : "") + '" onclick="setQuestTab(\'' + t[0] + '\')">' + t[1] + "</button>";
   }).join("");
+  /* derivedStats は1回だけ計算し、この画面の全判定で使い回す（軽量化）。
+     進み具合も課題ごとに1回だけ計算して並び替えと描画で共有する */
+  var d = derivedStats();
+  var allBtn = $("claimAllAchBtn");
+  if (allBtn){
+    var cc = claimableCount(d);
+    allBtn.style.display = cc ? "" : "none";
+    allBtn.textContent = "一括受け取り（" + cc + "件）";
+  }
   var list = ACHIEVE.list.filter(function(a){ return questTabOf(a) === questTab; });
+  var prog = {};
+  list.forEach(function(a){ prog[a.id] = achProgress(a, d); });
   list.sort(function(x, y){
-    var cx = achClaimed(x) ? 2 : (achProgress(x).done ? 0 : 1);
-    var cy = achClaimed(y) ? 2 : (achProgress(y).done ? 0 : 1);
+    var cx = achClaimed(x) ? 2 : (prog[x.id].done ? 0 : 1);
+    var cy = achClaimed(y) ? 2 : (prog[y.id].done ? 0 : 1);
     return cx !== cy ? cx - cy : x.id - y.id;
   });
   if (!list.length){
@@ -5570,7 +5651,7 @@ function renderQuests(){
     return;
   }
   $("questList").innerHTML = list.map(function(a){
-    var pr = achProgress(a), claimed = achClaimed(a);
+    var pr = prog[a.id], claimed = achClaimed(a);
     var btn = claimed
       ? '<span class="qprog" style="color:var(--good)">獲得済み</span>'
       : (pr.done
