@@ -2963,7 +2963,36 @@ window.__songPreview = {
    ブラウザの自動再生制限のため、最初のタップ以降に再生を始める。
    ライブ画面では曲が流れるので止める。音量とミュートはステータスバーの操作で変更できる。 */
 var bgmEl = null, bgmStarted = false, bgmMuted = false;
-var bgmRetryTimer = null;
+var bgmRetryTimer = null, bgmRetryCount = 0;
+/* ホームBGMが「今鳴るべき」状態かどうか（見張りリトライと復帰チェック用）。
+   ストーリーBGMの再生意思がある間はそちらを優先し、二重再生にしない */
+function bgmShouldPlay(){
+  if (!bgmEl || !bgmStarted || bgmMuted) return false;
+  if (typeof pvWanted !== "undefined" && pvWanted) return false;
+  if (typeof curView !== "undefined" && curView === "live") return false;
+  if (typeof storyBgmWanted !== "undefined" && storyBgmWanted) return false;
+  return true;
+}
+/* 無言失敗への見張り：鳴るべきなのに止まったままなら、間隔を空けて
+   最大6回まで再試行する。尽きたら次のタップ・画面遷移・アプリ復帰
+   （visibilitychange / pageshow で回数を戻して bgmUpdate）まで待つ */
+function bgmScheduleRetry(delay){
+  if (bgmRetryTimer) return;
+  bgmRetryTimer = setTimeout(function(){
+    bgmRetryTimer = null;
+    if (!bgmEl) return;
+    if (!bgmEl.paused){ bgmRetryCount = 0; return; }
+    if (!bgmShouldPlay()) return;
+    if (bgmRetryCount >= 6) return;
+    bgmRetryCount++;
+    /* 読み込み自体が壊れている時だけ load() し直す。読み込みの途中で
+       load() すると取得が最初からやり直しになり、再試行の play() が
+       また間に合わなくなるため、従来の「readyState<2 なら load()」はしない */
+    if (bgmEl.error || bgmEl.networkState === 3){ try{ bgmEl.load(); }catch(e){} }
+    var p = bgmEl.play(); if (p && p.catch) p.catch(function(){});
+    bgmScheduleRetry(1600);
+  }, delay);
+}
 function bgmUpdate(){
   if (!bgmEl || !bgmStarted || bgmMuted) return;
   if (typeof pvWanted !== "undefined" && pvWanted){ bgmEl.pause(); return; }  /* 試聴中はホームBGMを鳴らさない（同時に1つだけ） */
@@ -2971,27 +3000,28 @@ function bgmUpdate(){
   if (bgmEl.paused){
     var p = bgmEl.play(); if (p && p.catch) p.catch(function(){});
     /* iOS では play() がエラーもなく黙って失敗し、要素が止まったままに
-       なることがある。少し置いても再生が始まっていなければ、読み込み
-       し直して1回だけ再試行する（ライブ開始の見張りと同じ考え方の
-       最小版）。ストーリーBGMの再生意思がある間は二重再生になるので
-       再試行しない。 */
-    if (!bgmRetryTimer){
-      bgmRetryTimer = setTimeout(function(){
-        bgmRetryTimer = null;
-        if (!bgmEl || !bgmStarted || bgmMuted || !bgmEl.paused) return;
-        if (typeof pvWanted !== "undefined" && pvWanted) return;
-        if (typeof curView !== "undefined" && curView === "live") return;
-        if (typeof storyBgmWanted !== "undefined" && storyBgmWanted) return;
-        if (bgmEl.readyState < 2){ try{ bgmEl.load(); }catch(e){} }
-        var p2 = bgmEl.play(); if (p2 && p2.catch) p2.catch(function(){});
-      }, 900);
-    }
+       なることがある。従来の見張りは 900ms 後に1回だけで、その1回も
+       無言失敗すると、以後タップや画面遷移が無い限り再試行されず、
+       ホームの音楽が消えたままになっていた（先生の実機報告 2026-12-15
+       「ホームの音楽また消えてるかも」）。見張りを複数回の粘りに変える */
+    bgmScheduleRetry(900);
   }
 }
 function bgmInit(){
   bgmEl = $("homeBgm");
   if (!bgmEl) return;
   bgmEl.volume = 0.6;
+  /* 実際に鳴り始めたら見張りの回数を戻し、残っている見張りを止める */
+  bgmEl.addEventListener("playing", function(){
+    bgmRetryCount = 0;
+    if (bgmRetryTimer){ clearTimeout(bgmRetryTimer); bgmRetryTimer = null; }
+  });
+  /* 端末側で一時停止された（アプリ切替・割り込み等）あと、画面に
+     戻ってきた時点でも鳴らし直す。タップを待たない復帰口 */
+  document.addEventListener("visibilitychange", function(){
+    if (!document.hidden){ bgmRetryCount = 0; bgmUpdate(); }
+  });
+  window.addEventListener("pageshow", function(){ bgmRetryCount = 0; bgmUpdate(); });
   document.addEventListener("pointerdown", function(){
     if (!bgmStarted){ bgmStarted = true; bgmUpdate(); }
   });
@@ -3022,6 +3052,14 @@ function show(view){
     b.classList.toggle("on", b.getAttribute("data-nav") === view);
   });
   $("main").scrollTop = 0;
+  /* 前の画面の声のフェードアウトは render より前に行う。ホーム入場時は
+     renderHome がその場で入場ボイスを鳴らすため、render の後にフェードを
+     掛けると、鳴り始めたばかりの一言目が 600ms フェードで絞られて止まり、
+     読み込み待ちの一言目は再生予約（voiceWantedUrl）ごと取り消されて
+     一度も鳴らなかった（先生の実機報告 2026-12-15）。新しい声が来れば
+     フェードは playVoiceNow 側で取り消されるので、順序を入れ替えても
+     「遷移で声を残さない」従来の効き目は変わらない */
+  try{ if (view !== "result" && typeof fadeOutVoices === "function") fadeOutVoices(600); }catch(e){}   /* 画面遷移では声を即切らず、本家 navi と同じ 600ms フェードで消す（余韻） */
   /* 各 render は個別に守る：1つが例外を投げても画面遷移そのものは壊れない */
   try{ if (view === "home"){ renderHome._voiceEnter = true; renderHome(); renderHome._voiceEnter = false; } }catch(e){ renderHome._voiceEnter = false; }
   try{ if (view === "unit") renderUnit(); }catch(e){}
@@ -3039,7 +3077,6 @@ function show(view){
   try{ if (view === "story") renderStoryEps(); }catch(e){}
   try{ if (typeof bgmUpdate === "function") bgmUpdate(); }catch(e){}
   try{ if (typeof bgmSetForView === "function") bgmSetForView(view); }catch(e){}
-  try{ if (view !== "result" && typeof fadeOutVoices === "function") fadeOutVoices(600); }catch(e){}   /* 画面遷移では声を即切らず、本家 navi と同じ 600ms フェードで消す（余韻） */
   try{ if (view !== "result" && view !== "live" && typeof resultHoldTimer !== "undefined" && resultHoldTimer){ clearTimeout(resultHoldTimer); resultHoldTimer = null; } }catch(e){}   /* 成功ボイス保持中に他画面へ移ったらリザルト遷移は取り消す */
   try{ if (view !== "story" && typeof stopVoice === "function") stopVoice(); }catch(e){}
   try{ if (view !== "story" && typeof stopStoryBgm === "function") stopStoryBgm(); }catch(e){}
