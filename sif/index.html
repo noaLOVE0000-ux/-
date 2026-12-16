@@ -8475,7 +8475,19 @@ function loop(){
     G.feverUntil = -1; G.feverGauge = 0; stage.classList.remove("fever"); updateHUD();
   }
   draw(t);
-  if (G.audioMode === "file" && G.audioEl && G.audioEl.ended && G.audioEl.currentTime > 0 && !G.over) finishLive();   /* currentTime>0：事前許可用の無音WAV（長さ0・再生済みで ended が立つ）を曲の終了と誤認しないため */
+  if (G.audioMode === "file" && G.audioEl && G.audioEl.ended && G.audioEl.currentTime > 0 && !G.over){
+    /* currentTime>0：事前許可用の無音WAV（長さ0・再生済みで ended が立つ）を曲の終了と誤認しないため。
+       【最終ロングノーツ途切れ対策 2026-12-16】音源が終わっても、未判定ノーツが残っている間は
+       すぐには畳まない。移植曲は最終ノーツ終端が音源長の30ms手前まで来ている曲が多く
+       （例：Petals tid928 最終ホールド終端65.424s／音源65.454s）、ended 即 finishLive だと
+       ホールドのしっぽが未判定のまま切れていた。曲時計は duration で止まるので、しっぽは
+       「離した瞬間」に duration 基準（dt=+30ms）で正しく判定できる。実時間で最大1.5秒だけ
+       待ち、全ノーツが done になるか上限を超えたら従来どおり finishLive する。 */
+    if (!G.audioEndedAt) G.audioEndedAt = performance.now();
+    var hasPending = false;
+    for (var pi = G.scanFrom || 0; pi < G.notes.length; pi++){ if (G.notes[pi].state !== "done"){ hasPending = true; break; } }
+    if (!hasPending || performance.now() - G.audioEndedAt > 1500) finishLive();
+  }
   if (t > G.endTime + 1.2 && !G.over) finishLive();
 }
 /* ---------- ノーツテクスチャ（本家 ef_315_notes を埋め込み） ---------- */
