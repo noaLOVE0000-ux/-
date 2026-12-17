@@ -7448,6 +7448,7 @@ function startLive(song, diff, chartData){
     audioMode: "file",
     events: null, evIdx: 0, schedTimer: null, t0: 0, audioEl: null, playTimer: null,
     audioStarted: false, audioWaiting: !song.emb, countDone: false, loadTimer: null, _wdClear: null,
+    virtTime: null, virtLastTs: null, audioEndedAt: 0,
     raf: 0, W: 0, H: 0,
     auto: !!P.autoPlay && !(typeof evtPhase === "function" && evtPhase() === "live"), autoHeld: {} /* イベント期間中はオートプレイ無効（先生指示 2026-12-15） */
   };
@@ -7731,6 +7732,12 @@ function beginAudio(song){
 }
 function songTime(){
   if (!G) return 0;
+  /* 音源要素が ended になった後は要素の currentTime が止まってしまうため、
+     ループ側で実時間で進める仮想時計（G.virtTime）を使う。iOS では要素が
+     ファイル本来の長さより早く ended になることがあり（Petals で実測
+     約0.55秒手前）、そのままだと最後のノーツの終端に時計が永遠に届かず、
+     保持中のロングノーツが判定できないままライブが閉じてしまうため。 */
+  if (G.audioMode === "file" && G.playing && !G.over && G.virtTime != null) return G.virtTime;
   if (G.audioMode === "file") return G.audioEl ? G.audioEl.currentTime : -1.5;
   return AC.currentTime - G.t0;
 }
@@ -8423,6 +8430,15 @@ function loop(){
   if (!G || !G.playing) return;
   G.raf = requestAnimationFrame(loop);
   if (G.paused) return;
+  /* 音源要素が ended になったら、その時点の currentTime から実時間で進む
+     仮想時計に切り替える（要素の時計は ended の後ろへ進まない）。これにより
+     ended 時点で未判定のノーツにも終端まで時計が届き、通常どおり判定される。
+     ポーズ中はループが止まるので仮想時計も止まる。 */
+  if (G.audioMode === "file" && G.audioEl && G.audioEl.ended && G.audioEl.currentTime > 0 && !G.over){
+    var vNow = performance.now();
+    if (G.virtTime == null){ G.virtTime = G.audioEl.currentTime || 0; if (!G.audioEndedAt) G.audioEndedAt = vNow; G.virtLastTs = vNow; }
+    else { G.virtTime += Math.min(0.1, Math.max(0, (vNow - G.virtLastTs) / 1000)); G.virtLastTs = vNow; }
+  }
   var t = songTime();
   timeAnchor.perf = performance.now(); timeAnchor.song = t; timeAnchor.ok = true;
   skillTimeTriggers(t);
@@ -8482,11 +8498,20 @@ function loop(){
        （例：Petals tid928 最終ホールド終端65.424s／音源65.454s）、ended 即 finishLive だと
        ホールドのしっぽが未判定のまま切れていた。曲時計は duration で止まるので、しっぽは
        「離した瞬間」に duration 基準（dt=+30ms）で正しく判定できる。実時間で最大1.5秒だけ
-       待ち、全ノーツが done になるか上限を超えたら従来どおり finishLive する。 */
+       待ち、全ノーツが done になるか上限を超えたら従来どおり finishLive する。
+       【再修正 2026-12-17】先生の実機（iPhone）では要素がファイル本来の長さより
+       約0.55秒早く ended になることが実測で判明（Petals：本来65.454sのところ
+       約64.87sで終了）。その場合、止まった時計では最終ホールドの終端（65.424s）に
+       永遠に届かず、上記1.5秒待ちでもしっぽは判定できない（離せば早離しMISS、
+       保持し続ければ未判定のまま上限で閉じる）。そこで ended 以後はループ側で
+       実時間で進む仮想時計に切り替え、残ったノーツが終端まで届いて通常どおり
+       判定されるようにした。全ノーツ done で即 finishLive。保険の上限は実時間
+       6秒（通常は直後の t > endTime + 1.2 の従来条件が先に効く）。 */
     if (!G.audioEndedAt) G.audioEndedAt = performance.now();
     var hasPending = false;
     for (var pi = G.scanFrom || 0; pi < G.notes.length; pi++){ if (G.notes[pi].state !== "done"){ hasPending = true; break; } }
-    if (!hasPending || performance.now() - G.audioEndedAt > 1500) finishLive();
+    if (!hasPending) finishLive();
+    else if (performance.now() - G.audioEndedAt > 6000) finishLive();
   }
   if (t > G.endTime + 1.2 && !G.over) finishLive();
 }
