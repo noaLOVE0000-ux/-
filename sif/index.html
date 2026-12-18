@@ -3918,11 +3918,18 @@ $("autoToggleBtn").addEventListener("click", function(){ setAutoPlay(!P.autoPlay
    ここで保存済みユニットの切り替えや、「ユニット変更」からのメンバー
    入れ替え（既存の編成画面をそのまま使う）ができ、確認画面の
    「ライブスタート」で初めてLP消費とライブ開始が走る。 */
-var prepCtx = null;        /* { song, dName } 準備中の曲と難易度 */
+var prepCtx = null;        /* { song, dName, evt } 準備中の曲と難易度。evt はイベント曲開始時の難易度ID（通常曲は null） */
 var unitFromPrep = false;  /* 編成画面へ準備画面から来たかどうか（戻る導線の表示判定） */
-function openPrep(song, dName){
-  prepCtx = { song: song, dName: dName };
+function openPrep(song, dName, evtDiffId){
+  prepCtx = { song: song, dName: dName, evt: evtDiffId || null };
   show("prep");
+}
+function prepCostText(song, dName){
+  /* イベント曲はLPではなくマカロン消費を表示する */
+  if (prepCtx && prepCtx.evt){
+    try{ evtLoad(); return '消費マカロン: ' + EVT_TABLE[prepCtx.evt].cost + '個（所持 ' + EV.macarons + '個）'; }catch(e){}
+  }
+  return '消費LP: ' + liveLp(song, dName);
 }
 function renderPrep(){
   if (!prepCtx){ show("select"); return; }
@@ -3931,7 +3938,7 @@ function renderPrep(){
   $("prepSong").innerHTML = '<div class="prep-songrow">'
     + '<img class="pjacket" src="' + jacketUrl(song) + '" alt="" onerror="this.remove()">'
     + '<div><div class="ptitle">' + song.title + '</div>'
-    + '<div class="pmeta">' + diff.name + '　消費LP: ' + liveLp(song, dName) + '　属性: ' + song.attr + '</div></div></div>';
+    + '<div class="pmeta">' + diff.name + '　' + prepCostText(song, dName) + '　属性: ' + song.attr + '</div></div></div>';
   /* ユニット切替タブ（保存済みユニットをこの場で切り替えられる） */
   commitUnit();
   var tabs = P.units.map(function(u, i){
@@ -3967,7 +3974,7 @@ function backToPrep(){
   commitUnit();
   show("prep");
 }
-$("prepBackBtn").addEventListener("click", function(){ show("select"); });
+$("prepBackBtn").addEventListener("click", function(){ show(prepCtx && prepCtx.evt ? "event" : "select"); });
 $("prepEditBtn").addEventListener("click", function(){ unitFromPrep = true; show("unit"); });
 $("prepStartBtn").addEventListener("click", function(){
   if (!prepCtx) return;
@@ -3975,6 +3982,40 @@ $("prepStartBtn").addEventListener("click", function(){
   var dName = prepCtx.dName;
   var diff = diffObj(dName);
   var lpCost = liveLp(song, dName);
+  if (prepCtx.evt){
+    /* イベント曲：LPではなくマカロンを消費して開始する（従来 evtPlay 内にあった開始処理をそのまま移設）。
+       ユニット確認で切り替えた編成・センターは startLive が開始時点で現在の編成を読むため、
+       そのままイベントライブへ反映される */
+    var diffIdE = prepCtx.evt;
+    evtLoad();
+    if (evtPhase() !== "live"){ toast("イベント開催期間外です"); return; }
+    var costE = EVT_TABLE[diffIdE].cost;
+    if (EV.macarons < costE){ toast("マカロンが足りません（あと " + (costE - EV.macarons) + " 個）。通常ライブで集めましょう"); return; }
+    /* iOS 対策：タップ（ジェスチャ）の中で音源要素を一度再生しておく（従来 evtPlay と同じ流儀） */
+    try{
+      primeResultVoiceEl(); primeFanfareEl();
+      var _blE = new Audio();
+      _blE.muted = true;
+      _blE.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+      var _bpE = _blE.play(); if (_bpE && _bpE.catch) _bpE.catch(function(){});
+      window.__liveAudioEl = _blE;
+      setTimeout(function(){ try{ _blE.pause(); _blE.muted = false; }catch(e){} }, 400);
+    }catch(e){}
+    var btnE = $("prepStartBtn");
+    btnE.disabled = true; btnE.textContent = "読み込み中…";
+    loadChart(song, diffIdE, function(data){
+      btnE.disabled = false; btnE.textContent = "ライブスタート";
+      if (!data){ toast("譜面を読み込めませんでした（外部の置き場に接続できません）"); return; }
+      evtLoad();
+      if (EV.macarons < costE){ toast("マカロンが足りません"); return; }
+      EV.macarons -= costE;
+      evtSave();
+      if (!song.emb) song.audioUrl = ASSET_BASE + "music/" + song.file;
+      startLive(song, diffObj(diffIdE), data);
+      if (typeof G !== "undefined" && G) G.evtEvent = true;
+    });
+    return;
+  }
   var proceed = function(){
     /* iOS Safari 対策：タップ（ジェスチャ）の中で音源要素を一度再生し、
        その要素では後の play() が許可されるようにする。beginAudio は
@@ -9351,25 +9392,12 @@ if (EV.macarons < cost) {
 toast("マカロンが足りません（あと " + (cost - EV.macarons) + " 個）。通常ライブで集めましょう");
 return;
 }
-/* iOS 対策：開始ボタンと同じ音源アンロック（startBtn と同じ流儀） */
-try {
-primeResultVoiceEl(); primeFanfareEl();
-var _bl = new Audio();
-_bl.muted = true;
-_bl.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
-var _bp = _bl.play(); if (_bp && _bp.catch) _bp.catch(function () {});
-window.__liveAudioEl = _bl;
-setTimeout(function () { try { _bl.pause(); _bl.muted = false;} catch (e) {}}, 400);
-} catch (e) {}
-loadChart(song, diffId, function (data) {
-if (!data) { toast("譜面を読み込めませんでした（外部の置き場に接続できません）"); return;}
-if (EV.macarons < cost) { toast("マカロンが足りません"); return;}
-EV.macarons -= cost;
-evtSave();
-if (!song.emb) song.audioUrl = ASSET_BASE + "music/" + song.file;
-startLive(song, diffObj(diffId), data);
-if (typeof G!== "undefined" && G) G.evtEvent = true;
-});
+/* 本家同様、イベント曲も開始前にユニット確認（ライブ準備）画面を挟む。
+   マカロン消費・音源アンロック・譜面読込・ライブ開始は、確認画面の
+   「ライブスタート」側（prepStartBtn のイベント分岐）で行う。
+   確認画面でのユニット切替・メンバー入れ替えは、startLive が開始時点の
+   編成を読むため、そのままイベントライブへ反映される */
+openPrep(song, diffId, diffId);
 }
 
 /* ---------- スコア共有（Worker） ---------- */
