@@ -6035,20 +6035,23 @@ function autoPlayStep(t){
   }
   /* 押し予約：時刻が来たノーツを、その時刻ちょうどで押す。
      フレームが詰まって遅れて見えたノーツも、ゲーム自身の判定窓
-     （見逃しMISSと共通の noteRealDistPx <= JACC.MISS）の中にいる間は
+     （見逃しMISSと共通の noteDistPx <= JACC.MISS）の中にいる間は
      押す。押し時刻は timeAnchor 経由でノーツ時刻ちょうどに当てるため、
      遅れて押しても判定はその時刻で行われる。窓を過ぎたノーツだけは
      押さず、通常どおり見逃しMISSに流す。
      （旧仕様は一律0.15秒を超えたノーツを autoQueued のまま見捨てて
      おり、処理落ちしたフレームの直後のノーツが丸ごと落ちていた。
      2026-12-13 INMU KING のオートプレイ大量落下の主因） */
-  for (var ni = 0; ni < G.notes.length; ni++){
+  /* 【軽量化 2026-12-21】走査開始は未処理ノーツの先頭（G.scanFrom）から。
+     それより前は全て done で対象外（従来は毎フレーム先頭から全走査） */
+  var niFrom = (G.scanNotes === G.notes && typeof G.scanFrom === "number" && G.scanFrom > 0) ? G.scanFrom : 0;
+  for (var ni = niFrom; ni < G.notes.length; ni++){
     var n = G.notes[ni];
     if (n.time > t) break;   /* ノーツは時刻順：未来のノーツ以降は押す対象にならない */
     if (n.state !== "wait" || n.autoQueued) continue;
     if (t < n.time) continue;
     n.autoQueued = true;
-    if (noteRealDistPx(t - n.time) > JACC.MISS) continue;
+    if (noteDistPx(t - n.time) > JACC.MISS) continue;
     var key = "a:" + ni;
     G.autoHeld[key] = { releaseAt: n.long ? n.end : n.time + 0.06 };
     contactDownLane(key, n.lane, undefined, undefined, autoPerfTs(n.time));
@@ -6719,8 +6722,13 @@ var NOTE_TRAVEL_PX = 400;
 /* 判定用距離（本家 note.lua の accuracy_tbl 換算）：到達時間を max(notes_speed, 0.8) で
    割るため、到達時間が0.8秒未満（Lv9/10）では判定幅は0.8秒時点の幅で固定される */
 function noteDistPx(dt){ var off = (typeof P !== "undefined" && P.judgeOffsetMs) ? P.judgeOffsetMs / 1000 : 0; return Math.abs(dt - off) / Math.max(((G && G.travel) || 1), 0.8) * NOTE_TRAVEL_PX; }
-/* 実距離（本家 _updateNormal の実px基準）：ノーツの拾い範囲と通過MISSはこちらを使う。
-   0.8秒クランプは無く、実際の到達時間で割る */
+/* 実距離（0.8秒クランプ無し）。【2026-12-21 本家逆アセンブルで訂正】
+   従来は「本家 _updateNormal は実px基準」と考えて拾い範囲と通過MISSに
+   こちらを使っていたが、本家 note.lua の tapDistance / releaseDistance は
+   コンストラクタで speed = max(notes_speed, ACCURACY_LIMIT_SPEED=0.8) と
+   クランプ済みで、拾い・判定・見逃しの全てが同じクランプ済み距離を
+   見ることが判明した。そのため判定系は全て noteDistPx に統一済みで、
+   この関数は現在どこからも使われていない（記録として残置） */
 function noteRealDistPx(dt){ var off = (typeof P !== "undefined" && P.judgeOffsetMs) ? P.judgeOffsetMs / 1000 : 0; return Math.abs(dt - off) / ((G && G.travel) || 1) * NOTE_TRAVEL_PX; }
 var JMUL = { PERFECT: 1, GREAT: 0.8, GOOD: 0.5, BAD: 0.2, MISS: 0 };
 var JCOLOR = { PERFECT: "#ff5e8a", GREAT: "#ffb62e", GOOD: "#39b6ff", BAD: "#8b6ff0", MISS: "#b9b4d6" };
@@ -6994,6 +7002,14 @@ function playSkillVoiceNow(url){
   if (!buf || !AC || AC.state !== "running") return false;
   cancelVoiceFade();   /* 遷移フェード中でも新しい声は通常音量で鳴らす（単一チャンネルと同じ） */
   if (!voiceEnsureGain()){ voiceErr("ゲインを用意できず再生できません: " + url); return false; }
+  /* 【軽量化 2026-12-21】同時再生の上限は4つまで。声が重なる仕様自体は
+     先生指示（2026-12-13）どおり維持するが、上限なく重なると音声処理と
+     メインスレッドを圧迫し、密な場面の入力遅延（無反応）の一因になる。
+     上限時は一番古い声を止めて、最新の発動を優先する */
+  while (skillVoiceSrcs.length >= 4){
+    var oldSrc = skillVoiceSrcs.shift();
+    try { oldSrc.onended = null; oldSrc.stop(); } catch(e){}
+  }
   var s = AC.createBufferSource();
   s.buffer = buf;
   s.connect(voiceGain);
@@ -7041,6 +7057,7 @@ function playSkillVoice(card){
   if (AC.state === "running" && VOICE_BUF[url]){ playSkillVoiceNow(url); return; }
   if (!VOICE_BUF[url]) preloadVoice(url);
   skillVoicePending.push({ url: url, at: Date.now() });
+  while (skillVoicePending.length > 4) skillVoicePending.shift();   /* 待ち行列も上限4件（古い発動から捨てる） */
   if (AC.state !== "running"){
     var pr = AC.resume();
     if (pr && pr.then) pr.then(function(){ flushSkillVoicePending(url); },
@@ -7241,6 +7258,7 @@ function cutinSlotCancelAnims(slot){
    しない。スキルボイスは表示と切り離し、skillRoll 側で発動ごとに鳴らす */
 var CUTIN_SHOW_MS = 1600;
 var cutinSlots = null;      /* .sc-art の使い回しプール（cutinSlotList で遅延構築） */
+var CUTIN_MAX_SLOTS = 3;    /* カットイン同時表示の上限（2026-12-21 軽量化：従来は無上限に枠が増えた） */
 var cutinSeq = 0;           /* 重なり順（新しい発動ほど手前） */
 var cutinFxAnim = null;     /* 効果テキストの現在のアニメーション */
 var cutinFxTimer = 0;       /* 効果テキストを畳む予約 */
@@ -7325,7 +7343,20 @@ function showSkillCutin(card, et, stageIdx){
   /* 立ち絵が無い部員は画像を出さず、効果テキストだけ出す（四角い画像は出さない） */
   if (!url) return;
   var slot = cutinFreeSlot();
-  if (!slot) slot = cutinNewSlot();   /* 同時表示に上限なし：枠が足りなければ足す */
+  if (!slot){
+    var slotsNow = cutinSlotList();
+    if (slotsNow.length >= CUTIN_MAX_SLOTS){
+      /* 【軽量化 2026-12-21】同時表示は最大3枚まで。重なり自体は維持するが、
+         従来は空き枠が無いと枠を際限なく足しており、大きな立ち絵の
+         アニメーションが積み上がって密な場面の処理落ち（無反応）の
+         一因になっていた。上限時は一番古い表示の枠を使い回す
+         （cutinSlotShow 側でタイマーとアニメーションは畳まれる） */
+      slot = slotsNow[0];
+      for (var si = 1; si < slotsNow.length; si++) if (slotsNow[si].startedAt < slot.startedAt) slot = slotsNow[si];
+    } else {
+      slot = cutinNewSlot();   /* 上限までは従来どおり枠を足して重ねる */
+    }
+  }
   if (!slot) return;
   cutinSlotShow(slot, card, url, stageIdx);
 }
@@ -7891,7 +7922,13 @@ function songTimeAt(perfTs){
   var now = songTime();
   var t = timeAnchor.song + (perfTs - timeAnchor.perf) / 1000;
   if (t > now) t = now;
-  if (t < now - 0.35) t = now - 0.35;
+  /* 【無反応対策 2026-12-21】過去方向のクランプは 0.35 秒 → 1.0 秒に緩める。
+     旧値では、スキル発動などでメインスレッドが 0.35 秒超詰まると、詰まる前に
+     触れていたタップの時刻まで切り詰められ、判定窓の外に押し出されて
+     「押したのに反応しない」ことがあった（調査レポート指摘）。イベントの
+     発生時刻そのものは正しいので、詰まりが 1 秒未満なら本来のタイミングで
+     判定する。未来方向のクランプ（t > now）は従来どおり */
+  if (t < now - 1.0) t = now - 1.0;
   return t;
 }
 function stopAudio(){
@@ -7929,6 +7966,12 @@ function judgeOf(dt, swing){
     if (d <= JACC.GREAT) return "PERFECT";
     if (d <= JACC.GOOD) return "GREAT";
     if (d <= JACC.BAD) return "GOOD";
+    /* 本家 getAccuracy は MISS 帯（<=128px）まで 'bad' を返し、スライド
+       ノーツは accuracy_model.change の upgrade で 'bad'→'good' に
+       繰り上がる。つまり窓内（<=128px）のスライドは最低でも GOOD で、
+       MISS になるのは窓の外だけ（2026-12-21 本家逆アセンブルで確認。
+       従来は 112px 超で MISS を返しており本家と違った） */
+    if (d <= JACC.MISS) return "GOOD";
     return "MISS";
   }
   if (d <= JACC.PERFECT) return "PERFECT";
@@ -7962,26 +8005,49 @@ function flashIcon(lane){
     ], { duration: 180, easing: "ease-out" });
   }
 }
+/* 特技の判定強化による判定の繰り上げ（小=4: GOOD→GREAT→PERFECT、
+   大=5: BAD→GOOD→GREAT→PERFECT。MISSは不変）。タップ・ホールド頭・
+   ホールドしっぽの全判定に同じ規則で適用する共通処理 */
+function applyJudgeUp(j, t){
+  var ju = activeJudgeUp(t);
+  if (ju === 4){ if (j === "GOOD") return "GREAT"; if (j === "GREAT") return "PERFECT"; }
+  else if (ju === 5){ if (j === "BAD") return "GOOD"; if (j === "GOOD") return "GREAT"; if (j === "GREAT") return "PERFECT"; }
+  return j;
+}
 function applyJudge(j, lane, isMiss, fromTap){
   var t = songTime();
   /* 特技の判定強化が有効な間は判定を1段繰り上げる（小=4: GOOD→GREAT→PERFECT、
      大=5: BAD→GOOD→GREAT→PERFECT。MISSは不変） */
   var ju = activeJudgeUp(t);
-  if (ju === 4){ if (j === "GOOD") j = "GREAT"; else if (j === "GREAT") j = "PERFECT"; }
-  else if (ju === 5){ if (j === "BAD") j = "GOOD"; else if (j === "GOOD") j = "GREAT"; else if (j === "GREAT") j = "PERFECT"; }
+  j = applyJudgeUp(j, t);
   G.counts[j]++;
-  if (j === "MISS" || j === "BAD"){
-    G.combo = 0;
-    G.life -= G.maxLife * (j === "MISS" ? 0.07 : 0.04);
-  } else {
+  /* 【本家仕様 2026-12-21】コンボが続くのは PERFECT / GREAT のときだけ
+     （本家 note.lua score() の combo 値：perfect/great で +1、それ以外は
+     -1＝リセット。GOOD でもコンボは切れる。従来は GOOD でも継続して
+     おり本家と違った）。ライフ増減は従来の再現側バランスを維持：
+     PERFECT/GREAT で微回復、BAD -4%、MISS -7%、GOOD は増減なし
+     （本家 damage 表にも good の項は無い） */
+  if (j === "PERFECT" || j === "GREAT"){
     G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
-    G.life += G.maxLife * (j === "PERFECT" ? 0.015 : (j === "GREAT" ? 0.01 : 0));
+    G.life += G.maxLife * (j === "PERFECT" ? 0.015 : 0.01);
     if (!feverActive(t)){
-      G.feverGauge += (j === "PERFECT" ? 2.2 : (j === "GREAT" ? 1.2 : 0.4));
+      G.feverGauge += (j === "PERFECT" ? 2.2 : 1.2);
       if (G.feverGauge >= 100){
         G.feverGauge = 100; G.feverUntil = t + 8;
         stage.classList.add("fever");
         var b = $("feverBanner"); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
+      }
+    }
+  } else {
+    G.combo = 0;
+    if (j === "MISS") G.life -= G.maxLife * 0.07;
+    else if (j === "BAD") G.life -= G.maxLife * 0.04;
+    else if (j === "GOOD" && !feverActive(t)){
+      G.feverGauge += 0.4;
+      if (G.feverGauge >= 100){
+        G.feverGauge = 100; G.feverUntil = t + 8;
+        stage.classList.add("fever");
+        var b2 = $("feverBanner"); b2.classList.remove("pop"); void b2.offsetWidth; b2.classList.add("pop");
       }
     }
   }
@@ -8012,6 +8078,62 @@ function applyJudge(j, lane, isMiss, fromTap){
       G.rings.push({ lane: lane, t0: t });
     }
     if (fromTap && j !== "MISS") flashIcon(lane);
+  }
+  updateHUD();
+  if (G.life <= 0 && !G.over) failLive();
+  skillTriggersAfterNote(j);
+  return j;
+}
+/* ホールドの「頭」の処理（本家 model/notes.lua processHoldNote の実測仕様、
+   2026-12-21 本家逆アセンブルで再確認）：
+   ・頭の判定はその場で表示され、カウントも頭の判定で付く
+   ・ダメージは頭の判定で受ける（BAD -4% / MISS -7%。回復・フィーバーは
+     従来の再現側バランスでタップと同じ）
+   ・コンボは増えない。頭が GOOD 以下ならリセットだけが起きる
+     （本家 base_combo.processHoldNote は combo 値が負のときだけ reset を
+     適用し、正のときは何もしない）
+   ・スコアは頭では入らない。完了時に頭としっぽの悪い方（overall）で
+     completeHoldTail が加算する
+   戻り値は判定強化適用後の頭判定（呼び出し側が headJudge に保存する） */
+function applyHoldHead(j, lane){
+  var t = songTime();
+  j = applyJudgeUp(j, t);
+  G.counts[j]++;
+  if (j === "PERFECT" || j === "GREAT"){
+    G.life += G.maxLife * (j === "PERFECT" ? 0.015 : 0.01);
+    if (!feverActive(t)){
+      G.feverGauge += (j === "PERFECT" ? 2.2 : 1.2);
+      if (G.feverGauge >= 100){
+        G.feverGauge = 100; G.feverUntil = t + 8;
+        stage.classList.add("fever");
+        var b = $("feverBanner"); b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
+      }
+    }
+  } else {
+    G.combo = 0;
+    if (j === "MISS") G.life -= G.maxLife * 0.07;
+    else if (j === "BAD") G.life -= G.maxLife * 0.04;
+    else if (j === "GOOD" && !feverActive(t)){
+      G.feverGauge += 0.4;
+      if (G.feverGauge >= 100){
+        G.feverGauge = 100; G.feverUntil = t + 8;
+        stage.classList.add("fever");
+        var b2 = $("feverBanner"); b2.classList.remove("pop"); void b2.offsetWidth; b2.classList.add("pop");
+      }
+    }
+  }
+  G.life = Math.max(0, Math.min(G.maxLife, G.life));
+  var L = lanes[lane];
+  if (L){
+    G.texts.push({ x: L.x, y: L.y - NOTE_R - 14, text: j, color: JCOLOR[j], t0: t });
+    if (j === "PERFECT" || j === "GREAT"){
+      for (var i = 0; i < 8; i++){
+        var ang = Math.random() * Math.PI * 2, sp = 40 + Math.random() * 90;
+        G.parts.push({ x: L.x, y: L.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 30, t0: t, life: 0.45, color: JCOLOR[j] });
+      }
+      G.rings.push({ lane: lane, t0: t });
+    }
+    flashIcon(lane);
   }
   updateHUD();
   if (G.life <= 0 && !G.over) failLive();
@@ -8251,37 +8373,86 @@ function laneDistTo(cx, cy, lane){
 /* そのレーンで保持中のホールドノーツがあるか（contactMove のレーン固定判定用） */
 function laneHasActiveHold(lane){
   if (!G || !G.notes) return false;
-  for (var i = 0; i < G.notes.length; i++){
-    if (G.notes[i].lane === lane && G.notes[i].state === "hold") return true;
+  /* 【軽量化 2026-12-21】走査は未処理ノーツの先頭（G.scanFrom）から、
+     ホールド中になり得る範囲だけに限る。ホールド中のノーツは done では
+     ないので scanFrom 以降に必ずあり、その頭時刻は「押された時刻＋判定窓」
+     以内＝現在時刻＋最大0.576秒（窓は到達時間1.8sでも128/400*1.8）以内。
+     従来は move イベントのたびに全ノーツ（千件超）を走査していた。
+     結果は全走査と同一 */
+  var t = songTime();
+  var startI = (typeof G.scanFrom === "number" && G.scanFrom > 0) ? G.scanFrom : 0;
+  for (var i = startI; i < G.notes.length; i++){
+    var n = G.notes[i];
+    if (n.time > t + 0.6) break;
+    if (n.lane === lane && n.state === "hold") return true;
   }
   return false;
 }
-function pressLane(lane, perfTs){
+function pressLane(lane, perfTs, isDrag, key){
   if (!G || !G.playing || G.paused || G.over) return;
   var t = (typeof perfTs === "number") ? songTimeAt(perfTs) : songTime();
   var best = null, bestDist = 1e9;
-  G.notes.forEach(function(n){
-    if (n.lane !== lane || n.state !== "wait") return;
-    var d = noteRealDistPx(t - n.time);
-    if (d > JACC.MISS) return;
+  /* 【軽量化 2026-12-21】走査は未処理ノーツの先頭（G.scanFrom）から、
+     判定窓に入り得る範囲だけに限る（ノーツは時刻順）。scanFrom より前は
+     全て done で従来も対象外だったし、窓の最大幅は到達時間1.8sでも
+     128/400*1.8 = 0.576 秒なので、t + 0.6 秒より先はどのみち窓外で
+     打ち切れる。従来は押下のたびに全ノーツを走査しており、密な譜面で
+     メインスレッドを詰まらせる一因だった。結果は全走査と同一 */
+  var startI = (typeof G.scanFrom === "number" && G.scanFrom > 0) ? G.scanFrom : 0;
+  for (var pi = startI; pi < G.notes.length; pi++){
+    var n = G.notes[pi];
+    if (n.time > t + 0.6) break;
+    if (n.lane !== lane || n.state !== "wait") continue;
+    /* 【本家仕様 2026-12-21】ドラッグ（指を滑らせてレーンに入った）で
+       取れるのはスライドノーツだけ。本家 _updateNormal /
+       _updateHoldBeforeTap はタッチ状態 DRAGGING のとき is_slide の
+       ノーツだけを成立させる（通常ノーツ・通常ホールドの頭は新規の
+       押下 TAPPED でのみ成立）。従来は滑り込みでも全ノーツが取れて
+       おり本家と違った */
+    if (isDrag && !n.swing) continue;
+    /* 【本家仕様 2026-12-21】候補の絞り込みも判定と同じクランプ済み
+       距離（noteDistPx）で見る。本家 tapDistance は速度下限 0.8 で
+       クランプした距離が唯一の基準で、拾い窓と判定窓は一致する。
+       従来は未クランプの noteRealDistPx を使っていたため、到達時間が
+       0.8 未満の譜面では「判定窓の中にいるのに拾われない」範囲が
+       あり、押したのに MISS になる一因だった（調査レポート §0） */
+    var d = noteDistPx(t - n.time);
+    if (d > JACC.MISS) continue;
     // 同レーンで窓内に複数あるときは「距離が最小のもの」ではなく
     // 「時刻が最も早い先行ノーツ」から判定する。最小距離優先だと、
     // 近接ペア（実譜面では最短0.143秒間隔）で後発ノーツがタップを奪い、
     // 先行ノーツが残されて見逃しMISSになるため。各ノーツは時系列順に
     // 独立して判定されるのが本家仕様。同着は距離の小さい方を優先。
     if (!best || n.time < best.time || (n.time === best.time && d < bestDist)){ best = n; bestDist = d; }
-  });
+  }
   if (!best) return;
   var j = judgeOf(t - best.time, best.swing);
   if (best.long){
-    best.state = "hold"; best.headJudge = j; best.tickAt = t + 0.2;
+    best.state = "hold"; best.tickAt = t + 0.2;
     /* このホールドを支えている現在のコンタクトに固定印を付ける。
        contactMove は固定印のあるコンタクトのレーンを、指が実際に離れるまで
        付け替えない（保持中の微ドリフトでホールドが切れる不具合の対策） */
     if (typeof contacts !== "undefined"){
       for (var ck in contacts){ if (contacts[ck] && contacts[ck].lane === lane) contacts[ck].holdPin = true; }
     }
-    j = applyJudge(j, lane, false, true);
+    /* 【本家仕様 2026-12-21】ホールドは「押したタッチ」に紐づく（本家は
+       ノーツがタッチ位置の状態を見る）。所有者は「頭を発火させた
+       コンタクト」＋「保持中にそのレーンへ新たに入ったコンタクト」の
+       集合とし、所有者全員が離れた時点でしっぽ判定を行う
+       （releaseOwnedHolds）。頭の時点で既にレーンに居ただけの別コン
+       タクト（ずれタップで残った指など）は所有者に含めない：それが
+       残っていても、押した指を離せば判定される。保持中に別の指が
+       入って引き継ぐ（指交代）場合は、その指も所有者になるので、
+       最初の指を離しても切れず、引き継いだ指の離しで判定される。
+       従来はレーンの人数が 0 になるまで離し判定が発火せず、別の指が
+       残っていると離しても無反応だった（調査レポート §1-A-1・§2-1） */
+    best.holdOwner = key || null;
+    best.holdKeys = {};
+    if (key) best.holdKeys[key] = true;
+    /* 頭の処理は本家 processHoldNote 準拠（applyHoldHead）：
+       表示・カウント・ダメージは頭で、コンボは増えず、スコアはまだ入らない */
+    j = applyHoldHead(j, lane);
+    best.headJudge = j;
   } else {
     best.state = "done";
     j = applyJudge(j, lane, false, true);
@@ -8294,16 +8465,34 @@ function pressLane(lane, perfTs){
 var JORDER = { PERFECT: 4, GREAT: 3, GOOD: 2, BAD: 1, MISS: 0 };
 function worseJudge(a, b){ if (!a) return b; if (!b) return a; return JORDER[a] <= JORDER[b] ? a : b; }
 /* ホールド終端の完了処理（成功時）。本家仕様（m_live/note.lua _updateHoldAfterTap /
-   model/notes.lua processTappedNote の実測）：
+   model/notes.lua processTappedNote・addScore の実測、2026-12-21 再確認）：
    ・離した瞬間のしっぽ判定（release accuracy）が画面に出る
-   ・スコアは頭判定としっぽ判定の悪い方（overall）で計算する
-   ・タップSEは overall で鳴らす。STAR重ねは従来どおり。
-   呼び出し側が state を "done" にした直後に呼ぶ前提で、二重には処理されない。 */
-function completeHoldTail(n, t, effJudge, dispJudge){
-  var j = effJudge || n.headJudge;
+   ・コンボはしっぽ判定で増減する（PERFECT/GREAT で +1、それ以外はリセット。
+     頭では増えていないので、ホールド1本でコンボは最大 +1）
+   ・カウントは頭で付けた分を、頭としっぽの悪い方（overall）へ付け替える
+     （カウントが確定するのはしっぽ側。本家 countAccuracy の最終記録に相当）
+   ・スコアは overall で計算し、タップSEも overall で鳴らす。STAR重ねは従来どおり
+   ・ダメージはしっぽ判定でも受ける（本家 addScore の updateDamage。
+     BAD のしっぽは -4%）
+   呼び出し側が state を "done" にした直後に呼ぶ前提で、二重には処理されない。
+   tailJudge は判定強化適用前のしっぽ判定（内部で適用する） */
+function completeHoldTail(n, t, tailJudge){
+  var tailJ = applyJudgeUp(tailJudge, t);
+  var j = worseJudge(n.headJudge, tailJ);
   if (j && j !== "MISS"){
+    /* カウント付け替え：頭判定 → overall */
+    if (n.headJudge && n.headJudge !== j){
+      if (G.counts[n.headJudge] > 0) G.counts[n.headJudge]--;
+      G.counts[j]++;
+    }
+    /* コンボはしっぽ判定で増減（本家 combo.update は score(しっぽ判定) の
+       combo 値を適用する） */
+    if (tailJ === "PERFECT" || tailJ === "GREAT"){ G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); }
+    else G.combo = 0;
+    /* しっぽ判定のダメージ（BAD のみ。GOOD は本家 damage 表に無い） */
+    if (tailJ === "BAD") G.life = Math.max(0, G.life - G.maxLife * 0.04);
     flashIcon(n.lane);
-    // ホールドの終端判定も1ノーツとして本家式でスコア計算する
+    // スコアは overall で本家式に計算する（コンボ倍率はしっぽで増減した後の値）
     var hmul = feverActive(t) ? 2 : 1;
     var hpts = Math.floor(currentTeamValue() * 0.01 * JMUL[j] * comboRate(G.combo)) * hmul;
     if (j === "PERFECT") hpts += sumActiveFx(G.fx.perfectBonus, t);
@@ -8312,18 +8501,19 @@ function completeHoldTail(n, t, effJudge, dispJudge){
     playTapSE(j);
     if (n.star) playTapSE("STAR", 0.9);
     var L = lanes[n.lane];
-    if (L && dispJudge) G.texts.push({ x: L.x, y: L.y - NOTE_R - 14, text: dispJudge, color: JCOLOR[dispJudge], t0: t });
+    if (L && tailJ) G.texts.push({ x: L.x, y: L.y - NOTE_R - 14, text: tailJ, color: JCOLOR[tailJ], t0: t });
     updateHUD();
+    if (G.life <= 0 && !G.over) failLive();
   }
 }
 /* ホールドの失敗確定（本家 processMissedNote 相当）：早離し・終端窓を過ぎた保持・
-   しっぽ判定MISS帯での離しで呼ばれる。頭で付けたカウントを MISS に付け替え
-   （1ノーツ1カウントの整合を保つ）、コンボを切り、MISSダメージと表示を出す。
+   しっぽ判定MISS帯での離しで呼ばれる。コンボを切り、MISSダメージと表示を出す。
+   【本家仕様 2026-12-21】カウントは付け替えない。本家 processMissedNote は
+   カウントを一切動かさないため、失敗したホールドのリザルト上のカウントは
+   頭で付けた頭判定のまま残る（従来は MISS へ付け替えており本家と違った）。
    終端スコア・終端SEは入らない。頭で発生した特技トリガは頭の時点で確定済みのため
    ここでは再発火しない（本家でも頭の accuracy は記録済みで、失敗確定は結果の確定のみ）。 */
 function failHold(n, t){
-  if (n.headJudge && G.counts[n.headJudge] > 0) G.counts[n.headJudge]--;
-  G.counts.MISS++;
   G.combo = 0;
   G.life = Math.max(0, G.life - G.maxLife * 0.07);
   var L = lanes[n.lane];
@@ -8331,35 +8521,86 @@ function failHold(n, t){
   updateHUD();
   if (G.life <= 0 && !G.over) failLive();
 }
+/* 1本のホールドについて「所有タッチが離れた」時点のしっぽ判定を行う
+   （本家 _updateHoldAfterTap の実測仕様、2026-12-21 再確認）：
+   ・しっぽの判定窓は終端 ±MISS窓（noteDistPx <= JACC.MISS）
+   ・窓の中で離す → 成功。しっぽ判定は離した瞬間の距離で決まる。
+     通常ノーツは BAD帯より外側（MISS帯）で離すと判定が MISS になる
+     （本家 getReleaseAccuracy は accuracy が nil のとき 'miss' を返す）。
+     スライドノーツは upgrade が効くため窓内なら最低 GOOD で MISS にならない
+   ・窓より前に離す（早離し）→ その場で MISS 確定。押し直しても復活しない
+   ・窓を過ぎるまで保持し続けた場合は loop 側で MISS 確定する */
+function judgeHoldRelease(n, perfTs){
+  var t = (typeof perfTs === "number") ? songTimeAt(perfTs) : songTime();
+  n.state = "done";
+  if (n.headJudge && n.headJudge !== "MISS"){
+    var dt = t - n.end;
+    if (noteDistPx(dt) <= JACC.MISS){
+      var tailJudge = judgeOf(dt, n.swing);
+      if (!n.swing && noteDistPx(dt) > JACC.BAD) tailJudge = "MISS";
+      if (tailJudge === "MISS") failHold(n, t);
+      else completeHoldTail(n, t, tailJudge);
+    } else {
+      failHold(n, t);
+    }
+  }
+}
 function releaseLane(lane, perfTs){
   if (!G) return;
   // 離す操作が終わらせるのは、そのレーンで最も早く始まったホールド1個だけ。
   // 同レーンの hold を全て done にすると、重なった／続いた別のホールドまで
   // 巻き込んで終了してしまう（ノーツ同士の干渉）ため、残りは独立に残す。
-  for (var i = 0; i < G.notes.length; i++){
+  // 所有者の離脱は releaseOwnedHolds が先に処理するので、ここに残るのは
+  // 所有者不在（経路の後始末等）のホールドだけ。
+  // 【軽量化 2026-12-29】走査は scanFrom 以降に限る。ホールド中のノーツは
+  // done ではないので必ず scanFrom 以降にあり、結果は全走査と同一。
+  // 従来は離しのたびに全ノーツ（千件超）を走査していた
+  var startI = (typeof G.scanFrom === "number" && G.scanFrom > 0) ? G.scanFrom : 0;
+  for (var i = startI; i < G.notes.length; i++){
     var n = G.notes[i];
     if (n.lane === lane && n.state === "hold"){
-      /* 本家 _updateHoldAfterTap の実測仕様（2026-12-15）：
-         ・しっぽの判定窓は終端 ±MISS窓（noteDistPx <= JACC.MISS）
-         ・窓の中で離す → 成功。しっぽ判定は離した瞬間の距離で決まり、
-           BAD帯より外側（MISS帯）で離すと成功扱いでも判定は MISS になる
-           （本家 getReleaseAccuracy は accuracy が nil のとき 'miss' を返す）
-         ・窓より前に離す（早離し）→ その場で MISS 確定。押し直しても復活しない
-         ・窓を過ぎるまで保持し続けた場合は loop 側で MISS 確定する */
-      var t = (typeof perfTs === "number") ? songTimeAt(perfTs) : songTime();
-      n.state = "done";
-      if (n.headJudge && n.headJudge !== "MISS"){
-        var dt = t - n.end;
-        if (noteDistPx(dt) <= JACC.MISS){
-          var tailJudge = judgeOf(dt, n.swing);
-          if (noteDistPx(dt) > JACC.BAD) tailJudge = "MISS";
-          if (tailJudge === "MISS") failHold(n, t);
-          else completeHoldTail(n, t, worseJudge(n.headJudge, tailJudge), tailJudge);
-        } else {
-          failHold(n, t);
-        }
-      }
+      judgeHoldRelease(n, perfTs);
       break;
+    }
+  }
+}
+/* 【本家仕様 2026-12-21・調査レポート §1-A-1】ホールドの所有コンタクト
+   （頭を発火させたタッチ＋保持中に加わったタッチ）が全て離れたら、
+   その時点でしっぽ判定を行う。本家はノーツが「押したタッチ」の位置
+   状態を見るため、頭の時点でレーンに居ただけの別の指が残っていても、
+   押した指が離れれば離し判定になる。従来はレーンの保持人数が 0 に
+   なるまで releaseLane が発火せず、他指が残っていると「離したのに
+   無反応」になっていた。キャンセル（OS都合の中断）では呼ばない：
+   その場合は従来どおり、終端窓を過ぎた時点で loop が MISS 確定する */
+function releaseOwnedHolds(key, perfTs){
+  if (!G || !G.notes) return;
+  /* 【軽量化 2026-12-29】走査は scanFrom 以降に限る（ホールド中のノーツは
+     必ず scanFrom 以降にあるため結果は全走査と同一）。従来はコンタクトが
+     離れるたびに全ノーツを走査しており、密な譜面でメインスレッドの
+     負荷になっていた */
+  var startI = (typeof G.scanFrom === "number" && G.scanFrom > 0) ? G.scanFrom : 0;
+  for (var i = startI; i < G.notes.length; i++){
+    var n = G.notes[i];
+    if (n.state !== "hold" || !n.holdKeys || !n.holdKeys[key]) continue;
+    delete n.holdKeys[key];
+    var stillOwned = false;
+    for (var k2 in n.holdKeys){ if (typeof contacts !== "undefined" && contacts[k2]){ stillOwned = true; break; } }
+    if (!stillOwned) judgeHoldRelease(n, perfTs);
+  }
+}
+/* 保持中のホールドがあるレーンへ新しいタッチが入ったら、そのタッチを
+   ホールドの所有者に加える（指交代での引き継ぎ。頭の時点で既に居た
+   だけのコンタクトは加えない）。走査は laneHasActiveHold と同じ窓に限る */
+function addHoldOwner(lane, key){
+  if (!G || !G.notes || !key) return;
+  var t = songTime();
+  var startI = (typeof G.scanFrom === "number" && G.scanFrom > 0) ? G.scanFrom : 0;
+  for (var i = startI; i < G.notes.length; i++){
+    var n = G.notes[i];
+    if (n.time > t + 0.6) break;
+    if (n.lane === lane && n.state === "hold"){
+      if (!n.holdKeys) n.holdKeys = {};
+      n.holdKeys[key] = true;
     }
   }
 }
@@ -8369,8 +8610,109 @@ function releaseLane(lane, perfTs){
    最後の1本が離れた時だけ releaseLane(lane) を呼ぶので、
    pointercancel が誤発しても Touch 側のコンタクトが残っていればホールドは切れない。
    Pointer Events を届けない WebView でも Touch 経路だけで遊べる。 */
-var contacts = {};      // key -> {lane, x, y, shadow, t0}（lane -1 はレーン外。shadow は二重経路の影で判定を発火しない。t0 は開始イベント時刻）
+var contacts = {};      // key -> {lane, x, y, shadow, t0, path, echo, seq}（lane -1 はレーン外。shadow は二重経路の影で判定を発火しない。t0 は開始イベント時刻）
 var laneContacts = {};  // lane -> 押さえているコンタクト数
+/* 【無反応バグ対策 2026-12-21】主経路の選挙と、幽霊コンタクトの回収。
+   ・primaryPath：このライブで最初に down を届けた経路（"p" か "t"）。
+     以後、もう一方の経路は「エコー」として保持カウントにだけ数え、
+     判定は一切発火しない。従来は両経路が発火し得て、二重届け除外が
+     両経路の timeStamp の基準が一致している前提に依存していた。環境に
+     よって基準がずれると、双子が二重発火して次のノーツを先食いしたり
+     （密な所で「押したのに反応しない」）、逆に本物のタップが二重届けと
+     誤認されて消えたりした。選挙後は経路間の時刻比較に一切依存しない。
+     Pointer Events が来ない環境では最初の down が touch になるので、
+     従来どおり touch 単独で遊べる。エコー側の保持が残るため、
+     pointercancel 等で片経路が落ちてもホールドが切れない従来の
+     冗長性はそのまま維持される。
+   ・幽霊コンタクト回収：片経路の up/cancel が OS 都合で届かないと、
+     そのコンタクトが残り続け、そのレーンの保持数が永遠に 0 に戻らず、
+     以後のホールドが全部「離せない→MISS」になり、タップも保持拾いの
+     挙動がおかしくなっていた（初期からの「しばらく触るのをやめないと
+     直らない」無反応の正体。再現済み）。両経路が生きているライブでは、
+     実在の指は必ず双子ペアで存在するので、「相方が居らず、自分より
+     後に始まったコンタクトが既に終わっている」コンタクトは幽霊と
+     みなして回収する（下記 reapOrphanContacts）。 */
+var primaryPath = null;          // "p" | "t" | null（未選挙）
+var pathSeen = { p: false, t: false };  // このライブで down が届いた経路
+var contactSeq = 0;              // コンタクト登録順（幽霊判定用）
+var endedContacts = [];          // 終了したコンタクトの {seq, path}（直近16件。幽霊回収の証拠）
+/* 自分より後に始まって既に終わった「相方ではない」コンタクトがあるか。
+   相方（双子の片割れ）の終了は証拠にしない：片経路だけ cancel された
+   正規の保持（S8b 型）を幽霊と誤認しないため。相方は登録時に
+   twinSeq で相互リンクされる（contactDownLane） */
+function hasUnrelatedEnded(c){
+  for (var i = 0; i < endedContacts.length; i++){
+    var e = endedContacts[i];
+    /* 相方の終了は証拠にしない。リンクが片方向しか張れなかった場合
+       （相手側の twinSeq だけが自分を指している場合）も相方として
+       除外する（2026-12-29。それまでは自分の twinSeq しか見ておらず、
+       リンク不全の双子の終了が相方への回収証拠になっていた） */
+    if (e.seq > c.seq && e.seq !== c.twinSeq && e.twinSeq !== c.seq) return true;
+  }
+  return false;
+}
+function contactHasLiveTwin(key, c){
+  if (typeof c.twinSeq === "number" && c.twinSeq >= 0){
+    for (var k0 in contacts){ var o0 = contacts[k0]; if (o0 && o0.seq === c.twinSeq) return true; }
+  }
+  for (var k in contacts){
+    if (k === key) continue;
+    var oc = contacts[k];
+    if (!oc || oc.path === c.path) continue;
+    if (oc.path !== "p" && oc.path !== "t") continue;
+    if (oc.lane === c.lane && Math.abs(oc.x - c.x) <= 28 && Math.abs(oc.y - c.y) <= 28) return true;
+  }
+  return false;
+}
+/* 【誤回収対策 2026-12-29・先生の実機報告「片手でロングを押さえている
+   最中に、もう片方を押すと高確率で MISS」「ロングで頻発」の切り分け】
+   このコンタクトが進行中のホールドを支えているか（所有者であるか、
+   固定印つきでホールド中レーンを押さえているか）。支えているコンタクトは
+   幽霊回収の対象から外す。理由：片経路の終了だけが OS 都合で失われる
+   （pointercancel 等）と、残った側は「相方のいないコンタクト」になり、
+   静止した保持指は move が来ないため procTs が 800ms を超えて古くなり、
+   別レーンのタップが終わった瞬間に「幽霊」と誤認されて回収されていた。
+   回収は releaseOwnedHolds／releaseLane を経由するため、その場で
+   しっぽ判定が走り、終端窓の手前で failHold（MISS）になっていた
+   （合成イベントで再現済み：再現スイート repro_reap.mjs G1）。
+   走査範囲は laneHasActiveHold と同じ scanFrom 以降（ホールド中の
+   ノーツは done ではないので必ず scanFrom 以降にある） */
+function contactSupportsHold(key, c){
+  if (!G || !G.notes) return false;
+  if (c.holdPin && c.lane >= 0 && laneHasActiveHold(c.lane)) return true;
+  var startI = (typeof G.scanFrom === "number" && G.scanFrom > 0) ? G.scanFrom : 0;
+  for (var i = startI; i < G.notes.length; i++){
+    var n = G.notes[i];
+    if (n.state === "hold" && n.holdKeys && n.holdKeys[key]) return true;
+  }
+  return false;
+}
+var reapingOrphans = false;
+function reapOrphanContacts(){
+  if (reapingOrphans) return;
+  if (!pathSeen.p || !pathSeen.t) return;   /* 片経路しか来ない環境では双子が居なくて当然なので何もしない */
+  var keys = [];
+  for (var k in contacts){
+    var c = contacts[k];
+    if (!c || (c.path !== "p" && c.path !== "t")) continue;
+    /* 条件：自分より後に始まったコンタクトが既に終わっている＋相方が
+       居ない＋800ms以上イベントが無い（スライド中の指は move が来続ける
+       ので誤回収しない。幽霊は発生時刻で凍っているので必ず満たす）
+       ＋ホールドを支えていない（誤回収対策 2026-12-29。上記） */
+    if (hasUnrelatedEnded(c) && (performance.now() - (c.procTs || 0) > 800) && !contactHasLiveTwin(k, c) && !contactSupportsHold(k, c)) keys.push(k);
+  }
+  if (!keys.length) return;
+  reapingOrphans = true;
+  for (var i = 0; i < keys.length; i++){
+    /* 回収は「プレイヤーの離し操作」ではないのでキャンセル扱いにする
+       （2026-12-29）。従来は false（通常の離し）で回収していたため、
+       誤回収がそのまま離し判定＝MISS に直結していた。キャンセル扱いなら
+       releaseLane／releaseOwnedHolds は発火せず、万一生存中のコンタクトを
+       回収しても判定は壊れない（保持カウントだけが静かに減る） */
+    if (contacts[keys[i]]) contactUp(keys[i], performance.now(), true);
+  }
+  reapingOrphans = false;
+}
 /* 同一物理タップの二重届け除外：1回のタップが Pointer 経路（p:）と Touch 経路（t:）の
    両方から届く WebView があり、そのままだと pressLane が二重発火し、2回目が判定窓内の
    次の同レーンノーツを早押しで消費してしまう（間隔0.43秒未満の同レーンペアで顕著）。
@@ -8405,13 +8747,15 @@ function notePress(lane, path, perfTs){
   recentPresses.push({ lane: lane, path: path, t: pressEventTime(perfTs) });
   while (recentPresses.length && (now - recentPresses[0].t > 1500 || recentPresses.length > 12)) recentPresses.shift();
 }
-function firePress(lane, key, perfTs){
+function firePress(lane, key, perfTs, isDrag){
   var path = key.split(":")[0];
   if ((path === "p" || path === "t") && lane >= 0){
     if (isDuplicatePress(lane, path, perfTs)) return;   /* 二重届け：登録と保持だけ行い、判定は発火させない */
     notePress(lane, path, perfTs);
   }
-  pressLane(lane, perfTs);
+  /* isDrag=true は指を滑らせてレーンに入った発火（本家の DRAGGING）。
+     pressLane 側でスライドノーツだけに限定される */
+  pressLane(lane, perfTs, isDrag, key);
 }
 function holdLane(lane){ if (lane < 0) return; laneContacts[lane] = (laneContacts[lane] || 0) + 1; }
 /* suppressRelease=true のときは releaseLane を呼ばない。OS都合のキャンセル
@@ -8421,6 +8765,17 @@ function holdLane(lane){ if (lane < 0) return; laneContacts[lane] = (laneContact
 function unholdLane(lane, perfTs, suppressRelease){ if (lane < 0 || !laneContacts[lane]) return; laneContacts[lane]--; if (laneContacts[lane] <= 0){ delete laneContacts[lane]; if (!suppressRelease) releaseLane(lane, perfTs); } }
 function contactDownLane(key, lane, x, y, perfTs){
   if (contacts[key] !== undefined) contactUp(key, perfTs, true);
+  /* 主経路の選挙（2026-12-21）：最初に down を届けた経路が主経路。
+     もう一方はエコー（保持のみ・発火なし）。キーボード（k:）と
+     オートプレイ（a:）は選挙の対象外で従来どおり発火する */
+  var myPath = key.split(":")[0];
+  if (myPath === "p" || myPath === "t"){
+    pathSeen[myPath] = true;
+    if (!primaryPath) primaryPath = myPath;
+  }
+  var echoPath = !!primaryPath && (myPath === "p" || myPath === "t") && myPath !== primaryPath;
+  /* 新しいタッチが来た時点で、既に幽霊化しているコンタクトを回収する */
+  reapOrphanContacts();
   /* 二重経路の影判定：もう一方の経路の接触が同レーン・開始座標28px以内で
      まだアクティブなら、この接触は同じ物理タップの2経路目。保持には数えるが
      判定は発火しない（1経路目の処理が遅れて100msガードをすり抜けても、
@@ -8429,7 +8784,6 @@ function contactDownLane(key, lane, x, y, perfTs){
   var shadowOf = null;
   var myT0 = (typeof perfTs === "number" && perfTs > 0) ? perfTs : null;
   if (lane >= 0 && typeof x === "number"){
-    var myPath = key.split(":")[0];
     for (var k in contacts){
       var oc = contacts[k];
       if (!oc || k.split(":")[0] === myPath) continue;
@@ -8459,14 +8813,51 @@ function contactDownLane(key, lane, x, y, perfTs){
   var startPin = false;
   if (lane >= 0 && typeof laneHasActiveHold === "function" && laneHasActiveHold(lane)) startPin = true;
   if (shadowOf && shadowOf.holdPin) startPin = true;
-  contacts[key] = { lane: lane, x: (typeof x === "number" ? x : -9999), y: (typeof y === "number" ? y : -9999), shadow: shadow, t0: myT0, holdPin: startPin };
-  if (lane >= 0){ holdLane(lane); if (!shadow) firePress(lane, key, perfTs); }
+  /* 相方リンク（幽霊回収の誤認防止）：影判定で一致した相手、または別経路・
+     同レーン・28px以内で登録直後（処理時刻で500ms以内）の相手を、同じ
+     物理タッチの相方として twinSeq で相互に結ぶ。処理時刻ベースなので、
+     経路間で timeStamp の基準がずれる環境でも正しく結べる */
+  var mySeq = contactSeq++;
+  var linkSeq = -1;
+  if (shadowOf && typeof shadowOf.seq === "number") linkSeq = shadowOf.seq;
+  else if (lane >= 0 && typeof x === "number" && (myPath === "p" || myPath === "t")){
+    var linkNow = performance.now();
+    for (var lk in contacts){
+      var lo = contacts[lk];
+      if (!lo || lo.path === myPath || (lo.path !== "p" && lo.path !== "t")) continue;
+      if (typeof lo.twinSeq === "number" && lo.twinSeq >= 0) continue;
+      if (lo.lane === lane && Math.abs(lo.x - x) <= 28 && Math.abs(lo.y - y) <= 28 && linkNow - (lo.procTs || 0) <= 500){
+        if (lo.seq > linkSeq) linkSeq = lo.seq;
+      }
+    }
+  }
+  /* エコー経路のコンタクトは最初から影扱い（保持にだけ数え、発火しない） */
+  contacts[key] = { lane: lane, x: (typeof x === "number" ? x : -9999), y: (typeof y === "number" ? y : -9999), shadow: shadow || echoPath, t0: myT0, holdPin: startPin, path: myPath, echo: echoPath, seq: mySeq, twinSeq: linkSeq, procTs: performance.now() };
+  if (linkSeq >= 0){
+    for (var bk in contacts){
+      var bo = contacts[bk];
+      if (bo && bo.seq === linkSeq && bk !== key){
+        if (typeof bo.twinSeq === "number" && bo.twinSeq >= 0 && bo.twinSeq !== mySeq) contacts[key].twinSeq = -1;   /* 相手が既に別の相方と結ばれている場合は結ばない */
+        else bo.twinSeq = mySeq;
+        break;
+      }
+    }
+  }
+  if (lane >= 0){
+    holdLane(lane);
+    if (!shadow && !echoPath){
+      firePress(lane, key, perfTs);
+      /* このレーンで保持中のホールドがあれば、このタッチを所有者に加える
+         （指交代の引き継ぎ。影・エコーは同じ物理タッチの二重届けなので加えない） */
+      addHoldOwner(lane, key);
+    }
+  }
 }
 function contactDown(key, cx, cy, perfTs){ contactDownLane(key, laneFromPoint(cx, cy), cx, cy, perfTs); }
 function contactMove(key, cx, cy, perfTs){
   var c = contacts[key]; if (!c) return;
   var lane = laneFromPoint(cx, cy);
-  c.x = cx; c.y = cy;
+  c.x = cx; c.y = cy; c.procTs = performance.now();
   if (lane === c.lane) return;
   /* 【無反応バグ対策 2026-12-15】保持中の指の微ドリフトでレーンが付け替わり、
      releaseLane が誤発してホールドが途中で切れる不具合（先生報告「押して
@@ -8486,6 +8877,10 @@ function contactMove(key, cx, cy, perfTs){
     if (laneDistTo(cx, cy, lane) > laneDistTo(cx, cy, c.lane) * 0.75) return;
   }
   unholdLane(c.lane, perfTs);
+  /* 旧レーンから離れたコンタクトが所有していたホールドは、所有者離脱として
+     しっぽ判定する（保持ピンが付いたコンタクトは上の早期リターンでここに
+     来ないため、実際に支えを失ったホールドだけが対象になる） */
+  releaseOwnedHolds(key, perfTs);
   c.lane = lane;
   if (lane >= 0){
     holdLane(lane);
@@ -8494,12 +8889,26 @@ function contactMove(key, cx, cy, perfTs){
        そのままスライドしても無反応にならないようにするため。本物の双子経路が
        同じ動きをした場合は、firePress 側の二重届け除外（イベント時刻比較）が
        同スタンプの発火を抑止するので二重発火にはならない。 */
-    if (c.shadow) c.shadow = false;
-    firePress(lane, key, perfTs);
+    if (c.shadow && !c.echo) c.shadow = false;
+    /* エコー経路のコンタクトはスライドしても発火しない（保持の付け替えだけ行う）。
+       ドラッグ発火（isDrag=true）なので取れるのはスライドノーツだけ。
+       滑り込んだ先のレーンで保持中のホールドがあれば、このタッチを所有者に加える */
+    if (!c.echo){ addHoldOwner(lane, key); firePress(lane, key, perfTs, true); }
   }
 }
-function contactUp(key, perfTs, isCancel){ var c = contacts[key]; if (!c) return; unholdLane(c.lane, perfTs, !!isCancel); delete contacts[key]; }
-function resetContacts(){ contacts = {}; laneContacts = {}; recentPresses = []; }
+function contactUp(key, perfTs, isCancel){
+  var c = contacts[key]; if (!c) return;
+  unholdLane(c.lane, perfTs, !!isCancel);
+  /* 【本家仕様 2026-12-21】このコンタクトが所有していたホールドは、レーンに
+     他の指が残っていても、所有者が離れたこの時点でしっぽ判定する
+     （releaseOwnedHolds）。キャンセル時は従来どおり確定させない */
+  if (!isCancel) releaseOwnedHolds(key, perfTs);
+  delete contacts[key];
+  if (typeof c.seq === "number"){ endedContacts.push({ seq: c.seq, path: c.path, twinSeq: (typeof c.twinSeq === "number" ? c.twinSeq : -1) }); if (endedContacts.length > 16) endedContacts.shift(); }
+  /* 何かが離れたら、相方を失った幽霊コンタクトが残っていないか回収する */
+  reapOrphanContacts();
+}
+function resetContacts(){ contacts = {}; laneContacts = {}; recentPresses = []; primaryPath = null; pathSeen = { p: false, t: false }; contactSeq = 0; endedContacts = []; }
 function hitOverlay(e){ return !!(e.target.closest && (e.target.closest("#pauseOverlay") || e.target.closest("#failOverlay") || e.target.closest("#countOverlay"))); }
 function hitPauseBtnOffLane(e){ return !!(e.target.closest && e.target.closest("#pauseBtn")) && laneFromPoint(e.clientX, e.clientY) < 0; }
 stage.addEventListener("pointerdown", function(e){
@@ -8597,10 +9006,15 @@ function loop(){
   for (var i = G.scanFrom; i < notes.length; i++){
     var n = notes[i];
     if (n.state === "wait" && n.time > t + G.travel + 0.1) break;
-    if (n.state === "wait" && t >= n.time && typeof laneContacts !== "undefined" && laneContacts[n.lane] > 0){
-      pressLane(n.lane);
-    }
-    if (n.state === "wait" && (t - ((P.judgeOffsetMs || 0) / 1000) - n.time) > 0 && noteRealDistPx(t - n.time) > JACC.MISS){
+    /* 【本家仕様 2026-12-21】旧版にあった「レーンを押さえたままノーツ時刻を
+       迎えたら loop が拾って成立させる」処理は廃止した。本家はタッチ状態が
+       新規の押下（TAPPED）か、スライドノーツのドラッグ（DRAGGING）の
+       ときだけノーツが成立し、置きっぱなしの指（HOLDING）ではタップ
+       ノーツもホールドの頭も成立しない（note.lua _updateNormal /
+       _updateHoldBeforeTap の実測）。拾いはイベント経路（pressLane）が
+       担う。見逃し MISS の距離も判定と同じクランプ済み noteDistPx に
+       統一した（従来は未クランプで、遅い譜面ほど窓が狭く見えた） */
+    if (n.state === "wait" && (t - ((P.judgeOffsetMs || 0) / 1000) - n.time) > 0 && noteDistPx(t - n.time) > JACC.MISS){
       n.state = "done"; applyJudge("MISS", n.lane);
     }
     if (n.state === "hold"){
@@ -8609,9 +9023,13 @@ function loop(){
         G.score += Math.round(25 * (feverActive(t) ? 2 : 1));
         updateHUD();
       }
-      // 本家 _updateHoldAfterTap：しっぽの判定窓（終端 ±MISS窓）を離さないまま
-      // 過ぎたら、その時点で MISS 確定。終端ちょうどでの自動成功はしない
-      // （成功は releaseLane 側で「窓の中で離した時」だけに成立する）。
+      /* 【本家仕様 2026-12-21】終端の判定窓（終端 +MISS窓）を過ぎても
+         離していないホールドは MISS 確定する。本家 _updateHoldAfterTap は
+         毎フレーム releaseDistance を見て、窓を過ぎたら保持中でも miss を
+         立てる（自動成功は存在しない）。同日朝の「保持したまま終端を
+         迎えたら成功」への変更は、先生の「判定を完全に本家仕様に」の
+         指示により本家どおりへ戻した。離し操作がキャンセル等で届かなかった
+         場合も、同じく窓を過ぎた時点でここで MISS 確定する */
       if (t > n.end && noteDistPx(t - n.end) > JACC.MISS){
         n.state = "done";
         if (n.headJudge && n.headJudge !== "MISS") failHold(n, t);
