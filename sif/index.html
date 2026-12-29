@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
-    <meta name="sif-build" content="2026-12-29-stamp2" />
+    <meta name="sif-build" content="2026-12-29-missrec1" />
     <link rel="icon" href="data:," />
     <title>スクフェス風リズムゲーム</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1814,8 +1814,10 @@
             <p>アクセサリーはロッテリーで手に入ります。コストはマスター実値で、本来の通貨種別がマスターに無いためラブカストーンで代用しています。</p>
             <div class="set-row"><button class="btn" onclick="openLottery()">ロッテリーを開く</button></div>
           </div>
-          <p style="font-size:12px;color:#6d6884;margin:8px 2px 0">バージョン：2026-12-29-stamp2</p>
+          <p style="font-size:12px;color:#6d6884;margin:8px 2px 0">バージョン：2026-12-29-missrec1</p>
           <p id="sifDiag" style="font-size:12px;color:#6d6884;margin:2px 2px 0">入力診断：—</p>
+          <p id="sifMiss" style="font-size:12px;color:#6d6884;margin:2px 2px 0;white-space:pre-line">MISS記録：—</p>
+          <p style="margin:4px 2px 0"><button class="btn sub" style="font-size:12px;min-height:32px;padding:4px 12px" onclick="clearMissRec()">MISS記録を消す</button></p>
         </section>
       </main>
 
@@ -1919,7 +1921,7 @@
 
 <script>
 "use strict";
-var SIF_BUILD = "2026-12-29-stamp2";
+var SIF_BUILD = "2026-12-29-missrec1";
 /* 【版チェック 2026-12-29】読み込み時に version.json を取得し、版が違えば更新バナーを出す。失敗時は何もしない */
 (function(){
   try {
@@ -6009,6 +6011,8 @@ function renderSettings(){
       ? "入力診断（この端末の実測）：タッチ時刻のズレ最大 " + stampDiag.maxAge + " ms／補正 " + (stampDiag.sub + stampDiag.floor) + " 回"
       : "入力診断：まだ実測がありません（ライブを遊ぶと数えます）";
   }
+  /* 【MISS理由レコーダー 2026-12-29】端末に残した MISS 理由と描画記録を表示 */
+  if (typeof renderMissDiag === "function") renderMissDiag();
 }
 /* スキル演出（本家の設定項目）：true=カットイン＋声／false=声のみ。既定は本家どおり演出あり。
    変更は次の発動から即反映され、セーブデータに保持される */
@@ -7979,6 +7983,7 @@ function liveEndTapGuard(){ return !!lastLiveEndAt && (Date.now() - lastLiveEndA
 function endLiveCommon(){
   if (!G) return;
   lastLiveEndAt = Date.now();
+  if (typeof frameStoreSave === "function") frameStoreSave();   /* 【描画滞留の記録 2026-12-29】直近ライブの集計を端末に残す */
   G.playing = false; cancelAnimationFrame(G.raf); stopAudio();
   if (G.autoHeld) G.autoHeld = {};
   stopSkillVoice();
@@ -8374,8 +8379,20 @@ function showComboFlash(c){
 }
 
 /* ---------- 入力 ---------- */
+/* 【入力の軽量化 2026-12-29・第3ラウンド】ステージ矩形のキャッシュ。
+   従来は logicalPoint がタッチ／移動イベントのたびに getBoundingClientRect
+   を読み、レイアウトが汚れていると同期リフローを起こしてメインスレッドを
+   詰まらせていた（「時々ノーツの動きが重くなる」の一因になり得る）。
+   矩形はメインループが毎フレーム更新し、イベント側はキャッシュを使う。
+   古さは最大1フレームで、判定座標の精度は従来と同一 */
+var stageRectCache = null, stageRectAt = 0;
+function refreshStageRect(){
+  stageRectCache = stage.getBoundingClientRect();
+  stageRectAt = performance.now();
+}
 function logicalPoint(cx, cy){
-  var r = stage.getBoundingClientRect();
+  if (!stageRectCache || performance.now() - stageRectAt > 1000) refreshStageRect();
+  var r = stageRectCache;
   var W = stage.clientWidth, H = stage.clientHeight;
   if (document.querySelector("#app").classList.contains("rot")){
     // 90度回転中：画面座標をステージ中心基準で逆回転させて論理座標に戻す
@@ -8392,7 +8409,24 @@ function laneFromPoint(cx, cy){
     if (d < bestD){ bestD = d; best = i; }
   }
   var maxD = ICON_SIZE > 0 ? ICON_SIZE : NOTE_R * 2.5;
-  return (best >= 0 && bestD <= maxD * maxD) ? best : -1;
+  if (best >= 0 && bestD <= maxD * maxD) return best;
+  /* 【無反応対策 2026-12-29・第3ラウンド】本家の当たり判定はアイコン円では
+     なくレーン列全体（contactMove 側の注記どおり）。円の外でも、消点（VP）
+     から見た角度がレーンの扇形（中心角±11.25度）の範囲内で、消点より手前
+     （半径 RADIUS*0.30 以上）かつ消点より下（vy>0）なら、そのレーンとして
+     拾う。親指がアイコン列より下の位置で叩く実機の癖では、従来はここで
+     -1 になり「押したのに無反応」になっていた。円で拾える範囲は従来どおり
+     先に返すため、既存の判定は一切変わらない。画面上部（vy<=0）は対象外で、
+     ポーズボタン等の UI とも競合しない */
+  if (best >= 0 && RADIUS > 0){
+    var vx = p.x - VP.x, vy = p.y - VP.y;
+    if (vy > 0 && vx * vx + vy * vy >= (RADIUS * 0.30) * (RADIUS * 0.30)){
+      var ang = Math.atan2(vy, vx) * 180 / Math.PI;
+      var li = Math.round((180 - ang) / 22.5);
+      if (li >= 0 && li < lanes.length && Math.abs((180 - li * 22.5) - ang) <= 11.25) return li;
+    }
+  }
+  return -1;
 }
 /* 指定レーンのアイコン中心までの距離（論理座標。回転は等長変換なので距離は保存される） */
 function laneDistTo(cx, cy, lane){
@@ -8420,7 +8454,7 @@ function laneHasActiveHold(lane){
   return false;
 }
 function pressLane(lane, perfTs, isDrag, key){
-  if (!G || !G.playing || G.paused || G.over) return;
+  if (!G || !G.playing || G.paused || G.over) return { res: "off" };
   var t = (typeof perfTs === "number") ? songTimeAt(perfTs) : songTime();
   var best = null, bestDist = 1e9;
   /* 【軽量化 2026-12-21】走査は未処理ノーツの先頭（G.scanFrom）から、
@@ -8456,7 +8490,19 @@ function pressLane(lane, perfTs, isDrag, key){
     // 独立して判定されるのが本家仕様。同着は距離の小さい方を優先。
     if (!best || n.time < best.time || (n.time === best.time && d < bestDist)){ best = n; bestDist = d; }
   }
-  if (!best) return;
+  if (!best){
+    /* 【MISS理由レコーダー 2026-12-29】拾えなかった場合も、同レーンで最も
+       近い未処理ノーツとの時刻差を返し、記録側の分類に使う */
+    var nearDt = null;
+    for (var ni = startI; ni < G.notes.length; ni++){
+      var nn = G.notes[ni];
+      if (nn.time > t + 1.2) break;
+      if (nn.lane !== lane || nn.state !== "wait") continue;
+      var ndt = Math.round((t - nn.time) * 1000);
+      if (nearDt === null || Math.abs(ndt) < Math.abs(nearDt)) nearDt = ndt;
+    }
+    return { res: "none", near: nearDt };
+  }
   var j = judgeOf(t - best.time, best.swing);
   if (best.long){
     best.state = "hold"; best.tickAt = t + 0.2;
@@ -8490,6 +8536,7 @@ function pressLane(lane, perfTs, isDrag, key){
   }
   if (j === "PERFECT" && best.star) skillStarPerfect();
   if (j !== "MISS"){ playTapSE(j); if (best.star) playTapSE("STAR", 0.9); }
+  return { res: "hit", j: j, dt: Math.round((t - best.time) * 1000) };
 }
 /* 判定の優劣（ホールドの頭・しっぽの合成用。本家 accuracy_model は頭としっぽの
    悪い方をそのノーツのスコア判定 overall とする） */
@@ -8569,9 +8616,11 @@ function judgeHoldRelease(n, perfTs){
     if (noteDistPx(dt) <= JACC.MISS){
       var tailJudge = judgeOf(dt, n.swing);
       if (!n.swing && noteDistPx(dt) > JACC.BAD) tailJudge = "MISS";
-      if (tailJudge === "MISS") failHold(n, t);
+      if (tailJudge === "MISS"){ recordHoldMiss("hold_tail", n, Math.round(dt * 1000), stampClampOf(perfTs)); failHold(n, t); }
       else completeHoldTail(n, t, tailJudge);
     } else {
+      /* 【MISS理由レコーダー 2026-12-29】早離し／遅離しを理由つきで残す */
+      recordHoldMiss(dt < 0 ? "hold_early" : "hold_late", n, Math.round(dt * 1000), stampClampOf(perfTs));
       failHold(n, t);
     }
   }
@@ -8781,12 +8830,14 @@ function notePress(lane, path, perfTs){
 function firePress(lane, key, perfTs, isDrag){
   var path = key.split(":")[0];
   if ((path === "p" || path === "t") && lane >= 0){
-    if (isDuplicatePress(lane, path, perfTs)) return;   /* 二重届け：登録と保持だけ行い、判定は発火させない */
+    if (isDuplicatePress(lane, path, perfTs)){ plog("press", lane, path, perfTs, "dup", null); return; }   /* 二重届け：登録と保持だけ行い、判定は発火させない */
     notePress(lane, path, perfTs);
   }
   /* isDrag=true は指を滑らせてレーンに入った発火（本家の DRAGGING）。
      pressLane 側でスライドノーツだけに限定される */
-  pressLane(lane, perfTs, isDrag, key);
+  var oc = pressLane(lane, perfTs, isDrag, key) || { res: "off" };
+  /* 【MISS理由レコーダー 2026-12-29】発火の成否を記録する（判定の挙動は不変） */
+  plog("press", lane, path, perfTs, oc.res, { j: oc.j || null, dt: (typeof oc.dt === "number" ? oc.dt : null), near: (typeof oc.near !== "undefined" ? oc.near : null), drag: isDrag ? 1 : 0 });
 }
 function holdLane(lane){ if (lane < 0) return; laneContacts[lane] = (laneContacts[lane] || 0) + 1; }
 /* suppressRelease=true のときは releaseLane を呼ばない。OS都合のキャンセル
@@ -8863,7 +8914,17 @@ function contactDownLane(key, lane, x, y, perfTs){
     }
   }
   /* エコー経路のコンタクトは最初から影扱い（保持にだけ数え、発火しない） */
+  /* 【MISS理由レコーダー 2026-12-29】登録の証拠を残す（レーン外・影・
+     エコーで消えたタッチが、後の見逃しMISSの切り分け材料になる）。
+     fb=1 は扇形フォールバック（laneFromPoint）で拾われた印 */
+  var dEx = null;
+  if (typeof x === "number" && typeof y === "number" && lanes.length){
+    var lpD = logicalPoint(x, y), ndD = 1e9;
+    for (var di2 = 0; di2 < lanes.length; di2++){ var ddx2 = lanes[di2].x - lpD.x, ddy2 = lanes[di2].y - lpD.y, dd2 = Math.sqrt(ddx2 * ddx2 + ddy2 * ddy2); if (dd2 < ndD) ndD = dd2; }
+    dEx = { lx: Math.round(lpD.x), ly: Math.round(lpD.y), nd: Math.round(ndD), fb: (lane >= 0 && ndD > (ICON_SIZE > 0 ? ICON_SIZE : 50)) ? 1 : 0 };
+  }
   contacts[key] = { lane: lane, x: (typeof x === "number" ? x : -9999), y: (typeof y === "number" ? y : -9999), shadow: shadow || echoPath, t0: myT0, holdPin: startPin, path: myPath, echo: echoPath, seq: mySeq, twinSeq: linkSeq, procTs: performance.now() };
+  plog("down", lane, myPath, perfTs, lane < 0 ? "out" : (echoPath ? "echo" : (shadow ? "shadow" : "fire")), dEx);
   if (linkSeq >= 0){
     for (var bk in contacts){
       var bo = contacts[bk];
@@ -8929,6 +8990,9 @@ function contactMove(key, cx, cy, perfTs){
 }
 function contactUp(key, perfTs, isCancel){
   var c = contacts[key]; if (!c) return;
+  /* 【MISS理由レコーダー 2026-12-29】離しの到達も証拠として残す
+     （終端超過の切り分け：離しが届いたか／キャンセル扱いだったか） */
+  plog("up", c.lane, c.path, perfTs, isCancel ? "cancel" : "up", null);
   unholdLane(c.lane, perfTs, !!isCancel);
   /* 【本家仕様 2026-12-21】このコンタクトが所有していたホールドは、レーンに
      他の指が残っていても、所有者が離れたこの時点でしっぽ判定する
@@ -8939,7 +9003,7 @@ function contactUp(key, perfTs, isCancel){
   /* 何かが離れたら、相方を失った幽霊コンタクトが残っていないか回収する */
   reapOrphanContacts();
 }
-function resetContacts(){ contacts = {}; laneContacts = {}; recentPresses = []; primaryPath = null; pathSeen = { p: false, t: false }; contactSeq = 0; endedContacts = []; stampFloor = 0; }
+function resetContacts(){ contacts = {}; laneContacts = {}; recentPresses = []; primaryPath = null; pathSeen = { p: false, t: false }; contactSeq = 0; endedContacts = []; stampFloor = 0; if (typeof pressLog !== "undefined") pressLog = []; }
 function hitOverlay(e){ return !!(e.target.closest && (e.target.closest("#pauseOverlay") || e.target.closest("#failOverlay") || e.target.closest("#countOverlay"))); }
 function hitPauseBtnOffLane(e){ return !!(e.target.closest && e.target.closest("#pauseBtn")) && laneFromPoint(e.clientX, e.clientY) < 0; }
 /* 【iOS timeStamp 陳腐化対策 2026-12-29・第2版】iOS WebKit では複数指タッチ時に
@@ -8975,6 +9039,267 @@ function evTs(e){
   if (nowP - ts > 150){ ts = nowP; stampDiag.sub++; }
   if (ts > stampFloor) stampFloor = ts;
   return ts;
+}
+/* ================================================================
+   【MISS理由レコーダー＋描画滞留レコーダー 2026-12-29・第3ラウンド】
+   先生の実機判定（2026-12-29 10:41）：stamp2 でも「まだ若干治ってない。
+   普通のノーツ（ロングでも同時押しでもない単発タップ）でも、押している
+   のに無反応判定を食らうことがある」。時刻陳腐化（保持指が前提）だけでは
+   説明できないため、合成イベントの推測を重ねるのをやめ、実機で証拠が
+   取れる仕組みを入れる：
+   ・入力イベント（down／press／up）を直近分だけ、曲時刻・レーン・成否
+     つきで記録し（pressLog）、ノーツが MISS になった瞬間に「なぜ取れ
+     なかったか」を、コード上の実際の分岐に即して分類し、端末内
+     （localStorage）に残す。
+   ・フレーム間隔も実測し（frameRec）、滞留の有無を MISS 記録へ添付
+     するとともに、直近ライブの集計を設定画面に出す（先生の追加症状
+     2026-12-29 10:44「時々ノーツの動きが重くなる」への計測）。
+   設定画面の「入力診断」の下に「MISS記録」として表示する。次回プレイが
+   そのまま切り分け材料になる。判定そのものの挙動は変えない（記録のみ）。
+   ================================================================ */
+var pressLog = [];
+function plog(kind, lane, path, perfTs, outcome, extra){
+  var e = { k: kind, lane: lane, p: path || "", t: null, raw: null, clamp: "", out: outcome || "", x: extra || null };
+  if (typeof perfTs === "number" && perfTs > 0 && typeof timeAnchor !== "undefined" && timeAnchor.ok){
+    e.raw = Math.round((timeAnchor.song + (perfTs - timeAnchor.perf) / 1000) * 1000);
+    var tt = songTimeAt(perfTs);
+    e.t = Math.round(tt * 1000);
+    if (e.raw - e.t > 2) e.clamp = "future";
+    else if (e.t - e.raw > 2) e.clamp = "past";
+  } else if (typeof G !== "undefined" && G){
+    e.t = Math.round(songTime() * 1000);
+  }
+  pressLog.push(e);
+  if (pressLog.length > 160) pressLog.shift();
+  return e;
+}
+/* songTimeAt がクランプを適用したかどうか（past=過去側／future=未来側） */
+function stampClampOf(perfTs){
+  if (typeof perfTs !== "number" || !(perfTs > 0) || typeof timeAnchor === "undefined" || !timeAnchor.ok) return "";
+  var raw = timeAnchor.song + (perfTs - timeAnchor.perf) / 1000;
+  var t = songTimeAt(perfTs);
+  if (raw - t > 0.002) return "future";
+  if (t - raw > 0.002) return "past";
+  return "";
+}
+/* ---- フレーム滞留の記録 ---- */
+var frameRec = { _g: null, last: 0, sessMax: 0, over50: 0, over100: 0, win: [], stalls: [], a0: null };
+function frameTick(){
+  if (frameRec._g !== G){
+    frameRec._g = G; frameRec.last = 0; frameRec.sessMax = 0;
+    frameRec.over50 = 0; frameRec.over100 = 0; frameRec.win = []; frameRec.stalls = []; frameRec.a0 = null;
+  }
+  var now = performance.now();
+  if (frameRec.last > 0){
+    var gap = now - frameRec.last;
+    if (gap > frameRec.sessMax) frameRec.sessMax = Math.round(gap);
+    if (gap > 50) frameRec.over50++;
+    frameRec.win.push({ p: now, g: gap });
+    while (frameRec.win.length && now - frameRec.win[0].p > 5000) frameRec.win.shift();
+    if (gap > 100){
+      frameRec.over100++;
+      frameRec.stalls.push({ songT: (G ? Math.round(songTime() * 1000) / 1000 : null), gap: Math.round(gap) });
+      if (frameRec.stalls.length > 24) frameRec.stalls.shift();
+    }
+  }
+  frameRec.last = now;
+  /* 音源時計と実時間の進み方の差（ドリフト）を測る起点：音源が鳴り始めた
+     最初のフレームで、実時刻と音源 currentTime の対応を1組だけ覚える。
+     MISS 記録の ctx.clockDriftMs が「曲の後半ほど判定がずれる」経路の
+     証拠になる（先生の端末では音が約0.55秒早く終わる既知条件がある） */
+  if (!frameRec.a0 && G && G.audioEl && !G.audioEl.paused && G.audioEl.currentTime > 0){
+    frameRec.a0 = { perf: now, ct: G.audioEl.currentTime };
+  }
+  /* 音源要素が差し替わる等で時計の対応が大きく壊れたら、起点を取り直す
+     （数秒級の乖離はドリフトではなく時計の別物への切り替わり） */
+  if (frameRec.a0 && G && G.audioEl){
+    var dCt0 = G.audioEl.currentTime - frameRec.a0.ct;
+    var dPf0 = (now - frameRec.a0.perf) / 1000;
+    if (Math.abs(dCt0 - dPf0) > 3) frameRec.a0 = { perf: now, ct: G.audioEl.currentTime };
+  }
+}
+function frameCtx(){
+  var now = performance.now(), mx = 0, ov = 0;
+  for (var i = 0; i < frameRec.win.length; i++){
+    var w = frameRec.win[i];
+    if (now - w.p <= 3000){ if (w.g > mx) mx = w.g; if (w.g > 100) ov++; }
+  }
+  return { max3s: Math.round(mx), over100_3s: ov, sessMax: frameRec.sessMax, over100: frameRec.over100 };
+}
+function frameStoreSave(){
+  try {
+    if (!frameRec._g) return;
+    var data = { at: Date.now(), song: (G && G.song ? (G.song.title || "") : ""), max: frameRec.sessMax, over50: frameRec.over50, over100: frameRec.over100, stalls: frameRec.stalls.slice(-12) };
+    localStorage.setItem("sifFrameRec1", JSON.stringify(data));
+  } catch (e) {}
+}
+/* ---- MISS理由の記録 ---- */
+var MISS_LABEL = {
+  no_contact: "接触なし",
+  outside_window: "押したが窓の外",
+  past_clamp: "過去クランプで窓外",
+  consumed: "別のノーツに消費",
+  dropped_dup: "二重届けで除外",
+  dropped_shadow: "影扱いで不発",
+  dropped_echo: "エコー経路で不発",
+  wrong_lane: "隣レーンで判定",
+  out_of_lane: "レーン外タッチ",
+  hold_early: "早離し",
+  hold_late: "遅離し",
+  hold_tail: "しっぽMISS帯で離し",
+  hold_overrun: "終端超過"
+};
+var missStore = { counts: {}, last: [] };
+try {
+  var _msRaw = localStorage.getItem("sifMissRec1");
+  if (_msRaw){ var _msObj = JSON.parse(_msRaw); if (_msObj && _msObj.counts && _msObj.last) missStore = _msObj; }
+} catch (e) {}
+function missSave(){ try { localStorage.setItem("sifMissRec1", JSON.stringify(missStore)); } catch (e) {} }
+function missCtx(){
+  var ctx = {};
+  try {
+    var nowS = songTime();
+    var ext = (typeof timeAnchor !== "undefined" && timeAnchor.ok) ? timeAnchor.song + (performance.now() - timeAnchor.perf) / 1000 : nowS;
+    ctx.driftMs = Math.round((ext - nowS) * 1000);
+    if (frameRec.a0 && G && G.audioEl){
+      var dCt = G.audioEl.currentTime - frameRec.a0.ct;
+      var dPerf = (performance.now() - frameRec.a0.perf) / 1000;
+      ctx.clockDriftMs = Math.round((dCt - dPerf) * 1000);
+    }
+    if (typeof stampDiag !== "undefined"){ ctx.stampAge = stampDiag.maxAge; ctx.stampCorr = stampDiag.sub + stampDiag.floor; }
+    var fc = frameCtx();
+    ctx.frameMax3s = fc.max3s; ctx.frameOver100_3s = fc.over100_3s; ctx.frameSessMax = fc.sessMax;
+  } catch (e) {}
+  return ctx;
+}
+function recordMiss(reason, lane, noteTimeSec, detail){
+  var rec = {
+    at: Date.now(),
+    song: (G && G.song ? (G.song.title || "") : ""),
+    diff: (G && G.diff ? (G.diff.name || "") : ""),
+    lane: lane, nt: Math.round(noteTimeSec * 1000) / 1000,
+    reason: reason, d: detail || {}, ctx: missCtx()
+  };
+  missStore.counts[reason] = (missStore.counts[reason] || 0) + 1;
+  missStore.last.push(rec);
+  if (missStore.last.length > 40) missStore.last.shift();
+  missSave();
+  return rec;
+}
+/* 見逃しMISS（タップ・ホールド頭共通）の分類：そのノーツの前後 ±0.65 秒に
+   あった入力を pressLog から探し、実際の分岐に即して理由を決める */
+function recordPassMiss(n){
+  var nt = n.time, cand = null, anyCand = null;
+  /* 優先順位：実際に発火した press の記録が最も強い証拠なので先に探し、
+     無ければ down（登録のみで発火しなかった接触）を探す。双子経路の
+     エコー down が、発火した press より後に記録されるため、単純な
+     新しい順だと「エコーで不発」と誤分類する（検証 M2/M3 で確認） */
+  for (var pass = 0; pass < 2 && !cand; pass++){
+    for (var i = pressLog.length - 1; i >= 0; i--){
+      var e = pressLog[i];
+      if (e.t == null) continue;
+      var dt = e.t / 1000 - nt;
+      if (Math.abs(dt) > 0.65) continue;
+      if (!anyCand && (e.k === "press" || e.k === "down")) anyCand = { e: e, dt: dt };
+      if (e.lane !== n.lane) continue;
+      if (pass === 0 && e.k === "press"){ cand = { e: e, dt: dt }; break; }
+      if (pass === 1 && e.k === "down"){ cand = { e: e, dt: dt }; break; }
+    }
+  }
+  /* 過去クランプを受けた press は最大で約1秒ずれるため、通常の窓で
+     見つからなければ、クランプ印つきのものだけ広い窓（±1.3秒）で探す */
+  if (!cand){
+    for (var i2 = pressLog.length - 1; i2 >= 0; i2--){
+      var e2 = pressLog[i2];
+      if (e2.t == null || e2.k !== "press" || e2.lane !== n.lane || e2.clamp !== "past") continue;
+      var dt2 = e2.t / 1000 - nt;
+      if (Math.abs(dt2) > 1.3) continue;
+      cand = { e: e2, dt: dt2 }; break;
+    }
+  }
+  var lastAgo = null;
+  if (pressLog.length){
+    var le = pressLog[pressLog.length - 1];
+    if (le.t != null) lastAgo = Math.round(songTime() * 1000 - le.t);
+  }
+  var det = { long: n.long ? 1 : 0, lastInputAgoMs: lastAgo };
+  if (cand){
+    var ce = cand.e;
+    det.dtMs = Math.round(cand.dt * 1000);
+    if (ce.clamp) det.clamp = ce.clamp;
+    if (ce.k === "press" && ce.out === "hit"){ det.j = ce.x && ce.x.j; return recordMiss("consumed", n.lane, nt, det); }
+    if (ce.k === "press" && ce.out === "dup") return recordMiss("dropped_dup", n.lane, nt, det);
+    if (ce.k === "press" && ce.out === "none"){
+      if (ce.clamp === "past") return recordMiss("past_clamp", n.lane, nt, det);
+      return recordMiss("outside_window", n.lane, nt, det);
+    }
+    if (ce.k === "down" && ce.out === "shadow") return recordMiss("dropped_shadow", n.lane, nt, det);
+    if (ce.k === "down" && ce.out === "echo") return recordMiss("dropped_echo", n.lane, nt, det);
+    if (ce.k === "down" && ce.out === "fire") return recordMiss("outside_window", n.lane, nt, det);
+  }
+  if (anyCand){
+    var ae = anyCand.e;
+    if (ae.k === "down" && ae.out === "out"){ det.nd = ae.x && ae.x.nd; det.dtMs = Math.round(anyCand.dt * 1000); return recordMiss("out_of_lane", n.lane, nt, det); }
+    if (ae.lane >= 0 && Math.abs(ae.lane - n.lane) === 1){ det.otherLane = ae.lane; det.dtMs = Math.round(anyCand.dt * 1000); return recordMiss("wrong_lane", n.lane, nt, det); }
+  }
+  return recordMiss("no_contact", n.lane, nt, det);
+}
+function recordHoldMiss(reason, n, dtMs, clampStr){
+  var det = { dtMs: dtMs };
+  if (clampStr) det.clamp = clampStr;
+  return recordMiss(reason, n.lane, n.end, det);
+}
+/* 終端超過（保持したまま窓を過ぎた）：その時点で指がまだそのレーンに
+   残っていたか（離しイベント未達の証拠）も記録する */
+function recordHoldOverrun(n){
+  var still = false, ownerAlive = false;
+  if (typeof contacts !== "undefined"){
+    for (var k in contacts){ if (contacts[k] && contacts[k].lane === n.lane) still = true; }
+    if (n.holdKeys){ for (var k2 in n.holdKeys){ if (contacts[k2]) ownerAlive = true; } }
+  }
+  var lastUpAgo = null, lastUpOut = "";
+  for (var i = pressLog.length - 1; i >= 0; i--){
+    var e = pressLog[i];
+    if (e.k === "up" && e.t != null){ lastUpAgo = Math.round(songTime() * 1000 - e.t); lastUpOut = e.out; break; }
+  }
+  return recordMiss("hold_overrun", n.lane, n.end, { stillHeld: still ? 1 : 0, ownerAlive: ownerAlive ? 1 : 0, lastUpAgoMs: lastUpAgo, lastUpOut: lastUpOut });
+}
+function clearMissRec(){
+  missStore = { counts: {}, last: [] };
+  missSave();
+  try { localStorage.removeItem("sifFrameRec1"); } catch (e) {}
+  if (typeof renderSettings === "function") renderSettings();
+}
+/* 設定画面への表示（renderSettings から呼ばれる） */
+function renderMissDiag(){
+  var el = document.getElementById("sifMiss");
+  if (!el) return;
+  var total = 0, parts = [];
+  for (var r in missStore.counts){ total += missStore.counts[r]; if (missStore.counts[r] > 0) parts.push((MISS_LABEL[r] || r) + " " + missStore.counts[r]); }
+  var lines = [];
+  lines.push("MISS記録（この端末・累計 " + total + " 件）" + (parts.length ? "：" + parts.join("／") : ""));
+  var last = missStore.last.slice(-10).reverse();
+  for (var i = 0; i < last.length; i++){
+    var rec = last[i], d = rec.d || {};
+    var s = "・" + (rec.song || "") + " " + (rec.diff || "") + " レーン" + (rec.lane + 1) + " " + rec.nt + "s " + (MISS_LABEL[rec.reason] || rec.reason);
+    if (typeof d.dtMs === "number") s += "（ずれ " + d.dtMs + "ms）";
+    if (rec.reason === "out_of_lane" && typeof d.nd === "number") s += "（最寄りレーンまで " + d.nd + "px）";
+    if (rec.reason === "no_contact" && typeof d.lastInputAgoMs === "number") s += "（直近の入力は " + d.lastInputAgoMs + "ms 前）";
+    if (rec.reason === "hold_overrun") s += d.stillHeld ? "（指はレーンに残っていた）" : "（指は離れていた）";
+    if (d.clamp) s += "［クランプ:" + d.clamp + "］";
+    if (rec.ctx && typeof rec.ctx.clockDriftMs === "number" && Math.abs(rec.ctx.clockDriftMs) >= 30) s += "［時計ずれ " + rec.ctx.clockDriftMs + "ms］";
+    if (rec.ctx && rec.ctx.frameMax3s > 100) s += "［直近フレーム最大 " + rec.ctx.frameMax3s + "ms］";
+    lines.push(s);
+  }
+  if (!last.length) lines.push("・まだ記録がありません（ライブで MISS が出るとここに残ります）");
+  try {
+    var fr = localStorage.getItem("sifFrameRec1");
+    if (fr){
+      var fo = JSON.parse(fr);
+      if (fo) lines.push("描画記録（直近のライブ" + (fo.song ? "：" + fo.song : "") + "）：最大フレーム間隔 " + fo.max + "ms／50ms超 " + fo.over50 + " 回／100ms超 " + fo.over100 + " 回");
+    }
+  } catch (e) {}
+  el.textContent = lines.join("\n");
 }
 stage.addEventListener("pointerdown", function(e){
   if (curView !== "live") return;
@@ -9045,6 +9370,8 @@ function loop(){
   if (!G || !G.playing) return;
   G.raf = requestAnimationFrame(loop);
   if (G.paused) return;
+  frameTick();          /* 【描画滞留の記録 2026-12-29】フレーム間隔の実測（レコーダー） */
+  refreshStageRect();   /* 入力座標変換用のステージ矩形キャッシュを毎フレーム更新 */
   /* 音源要素が ended になったら、その時点の currentTime から実時間で進む
      仮想時計に切り替える（要素の時計は ended の後ろへ進まない）。これにより
      ended 時点で未判定のノーツにも終端まで時計が届き、通常どおり判定される。
@@ -9080,7 +9407,7 @@ function loop(){
        担う。見逃し MISS の距離も判定と同じクランプ済み noteDistPx に
        統一した（従来は未クランプで、遅い譜面ほど窓が狭く見えた） */
     if (n.state === "wait" && (t - ((P.judgeOffsetMs || 0) / 1000) - n.time) > 0 && noteDistPx(t - n.time) > JACC.MISS){
-      n.state = "done"; applyJudge("MISS", n.lane);
+      n.state = "done"; recordPassMiss(n); applyJudge("MISS", n.lane);
     }
     if (n.state === "hold"){
       if (t >= n.tickAt && t < n.end){
@@ -9097,7 +9424,7 @@ function loop(){
          場合も、同じく窓を過ぎた時点でここで MISS 確定する */
       if (t > n.end && noteDistPx(t - n.end) > JACC.MISS){
         n.state = "done";
-        if (n.headJudge && n.headJudge !== "MISS") failHold(n, t);
+        if (n.headJudge && n.headJudge !== "MISS"){ recordHoldOverrun(n); failHold(n, t); }
       }
     }
     if (n.state === "hold") holdNow[n.lane] = true;
