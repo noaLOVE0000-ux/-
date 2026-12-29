@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
+    <meta name="sif-build" content="2026-12-29-stamp1" />
     <link rel="icon" href="data:," />
     <title>スクフェス風リズムゲーム</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1813,6 +1814,7 @@
             <p>アクセサリーはロッテリーで手に入ります。コストはマスター実値で、本来の通貨種別がマスターに無いためラブカストーンで代用しています。</p>
             <div class="set-row"><button class="btn" onclick="openLottery()">ロッテリーを開く</button></div>
           </div>
+          <p style="font-size:12px;color:#6d6884;margin:8px 2px 0">バージョン：2026-12-29-stamp1</p>
         </section>
       </main>
 
@@ -1916,6 +1918,26 @@
 
 <script>
 "use strict";
+var SIF_BUILD = "2026-12-29-stamp1";
+/* 【版チェック 2026-12-29】読み込み時に version.json を取得し、版が違えば更新バナーを出す。失敗時は何もしない */
+(function(){
+  try {
+    fetch("version.json", { cache: "no-store" }).then(function(r){ return r.ok ? r.json() : null; }).then(function(j){
+      if (!j || !j.build || j.build === SIF_BUILD) return;
+      if (typeof curView !== "undefined" && curView === "live") return;
+      var b = document.createElement("div");
+      b.id = "sifUpdateBanner";
+      b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:9999;background:#33304a;color:#fff;padding:8px 14px;border-radius:999px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.25);display:flex;gap:10px;align-items:center";
+      b.appendChild(document.createTextNode("新しいバージョンがあります"));
+      var btn = document.createElement("button");
+      btn.textContent = "再読み込み";
+      btn.style.cssText = "background:#ff6699;color:#fff;border:none;border-radius:999px;padding:4px 12px;font-size:13px;cursor:pointer";
+      btn.onclick = function(){ location.href = location.pathname + "?v=" + encodeURIComponent(j.build); };
+      b.appendChild(btn);
+      if (document.body) document.body.appendChild(b);
+    }).catch(function(){});
+  } catch (e) {}
+})();
 /* ============================================================
    スクフェス風リズムゲーム
    ★ 本家データ（サーバー版59.4）収録内容 ★
@@ -8911,21 +8933,35 @@ function contactUp(key, perfTs, isCancel){
 function resetContacts(){ contacts = {}; laneContacts = {}; recentPresses = []; primaryPath = null; pathSeen = { p: false, t: false }; contactSeq = 0; endedContacts = []; }
 function hitOverlay(e){ return !!(e.target.closest && (e.target.closest("#pauseOverlay") || e.target.closest("#failOverlay") || e.target.closest("#countOverlay"))); }
 function hitPauseBtnOffLane(e){ return !!(e.target.closest && e.target.closest("#pauseBtn")) && laneFromPoint(e.clientX, e.clientY) < 0; }
+/* 【iOS timeStamp 陳腐化対策 2026-12-29】iOS WebKit では複数指タッチ時に
+   イベントの timeStamp が「止まっている別の指」の最終活動時刻で固定される
+   既知バグがある（WebKit bugs 337359/337362）。判定は e.timeStamp から
+   触れた瞬間の曲時刻を算出するため、ロング保持中の他指タップが過去時刻で
+   判定されて消えていた（再現スイート repro_stalestamp.mjs S1/S2）。
+   対策：受信時刻（performance.now()）と比べて不自然に古い／未来の
+   timeStamp は信用せず、受信時刻で代用する。通常環境の timeStamp は
+   受信とほぼ同時なので、この代用は正常系では発動しない */
+function evTs(e){
+  var ts = e && e.timeStamp;
+  var nowP = performance.now();
+  if (typeof ts !== "number" || !(ts > 0) || ts > nowP + 50 || nowP - ts > 400) return nowP;
+  return ts;
+}
 stage.addEventListener("pointerdown", function(e){
   if (curView !== "live") return;
   if (hitOverlay(e) || hitPauseBtnOffLane(e)) return;
   e.preventDefault();
   try { stage.setPointerCapture(e.pointerId); } catch (err) {}
-  contactDown("p:" + e.pointerId, e.clientX, e.clientY, e.timeStamp);
+  contactDown("p:" + e.pointerId, e.clientX, e.clientY, evTs(e));
 });
 /* フリック：押したまま隣のレーンへなぞると、そのレーンも押したことになる（スイングノーツ用。contactMove のレーン移動で実現） */
 stage.addEventListener("pointermove", function(e){
-  contactMove("p:" + e.pointerId, e.clientX, e.clientY, e.timeStamp);
+  contactMove("p:" + e.pointerId, e.clientX, e.clientY, evTs(e));
 });
-stage.addEventListener("pointerup", function(e){ contactUp("p:" + e.pointerId, e.timeStamp); });
+stage.addEventListener("pointerup", function(e){ contactUp("p:" + e.pointerId, evTs(e)); });
 /* pointercancel はOS都合の中断（プレイヤーの離し操作ではない）ので isCancel=true：
    ホールドの離し確定には使わない */
-stage.addEventListener("pointercancel", function(e){ contactUp("p:" + e.pointerId, e.timeStamp, true); });
+stage.addEventListener("pointercancel", function(e){ contactUp("p:" + e.pointerId, evTs(e), true); });
 stage.addEventListener("touchstart", function(e){
   if (curView !== "live") return;
   if (hitOverlay(e)) return;
@@ -8934,24 +8970,24 @@ stage.addEventListener("touchstart", function(e){
     var t = e.changedTouches[i];
     if (t.target && t.target.closest && t.target.closest("#pauseBtn") && laneFromPoint(t.clientX, t.clientY) < 0) continue;
     if (t.target && t.target.closest && t.target.closest("#autoLiveBtn")) continue;
-    contactDown("t:" + t.identifier, t.clientX, t.clientY, e.timeStamp);
+    contactDown("t:" + t.identifier, t.clientX, t.clientY, evTs(e));
   }
 }, { passive: false });
 stage.addEventListener("touchmove", function(e){
   e.preventDefault();
   for (var i = 0; i < e.changedTouches.length; i++){
     var t = e.changedTouches[i];
-    contactMove("t:" + t.identifier, t.clientX, t.clientY, e.timeStamp);
+    contactMove("t:" + t.identifier, t.clientX, t.clientY, evTs(e));
   }
 }, { passive: false });
 function touchEnd(e){
   for (var i = 0; i < e.changedTouches.length; i++){
-    contactUp("t:" + e.changedTouches[i].identifier, e.timeStamp);
+    contactUp("t:" + e.changedTouches[i].identifier, evTs(e));
   }
 }
 function touchCancel(e){
   for (var i = 0; i < e.changedTouches.length; i++){
-    contactUp("t:" + e.changedTouches[i].identifier, e.timeStamp, true);
+    contactUp("t:" + e.changedTouches[i].identifier, evTs(e), true);
   }
 }
 stage.addEventListener("touchend", touchEnd);
