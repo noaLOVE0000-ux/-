@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
-    <meta name="sif-build" content="2026-12-29-stamp1" />
+    <meta name="sif-build" content="2026-12-29-stamp2" />
     <link rel="icon" href="data:," />
     <title>スクフェス風リズムゲーム</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -1814,7 +1814,8 @@
             <p>アクセサリーはロッテリーで手に入ります。コストはマスター実値で、本来の通貨種別がマスターに無いためラブカストーンで代用しています。</p>
             <div class="set-row"><button class="btn" onclick="openLottery()">ロッテリーを開く</button></div>
           </div>
-          <p style="font-size:12px;color:#6d6884;margin:8px 2px 0">バージョン：2026-12-29-stamp1</p>
+          <p style="font-size:12px;color:#6d6884;margin:8px 2px 0">バージョン：2026-12-29-stamp2</p>
+          <p id="sifDiag" style="font-size:12px;color:#6d6884;margin:2px 2px 0">入力診断：—</p>
         </section>
       </main>
 
@@ -1918,7 +1919,7 @@
 
 <script>
 "use strict";
-var SIF_BUILD = "2026-12-29-stamp1";
+var SIF_BUILD = "2026-12-29-stamp2";
 /* 【版チェック 2026-12-29】読み込み時に version.json を取得し、版が違えば更新バナーを出す。失敗時は何もしない */
 (function(){
   try {
@@ -6000,6 +6001,14 @@ function renderSettings(){
     ts.innerHTML = '<button class="' + (tsOn ? "on" : "") + '" onclick="setTapSe(true)">オン（鳴る）</button>'
       + '<button class="' + (!tsOn ? "on" : "") + '" onclick="setTapSe(false)">オフ（鳴らない）</button>';
   }
+  /* 【入力診断 2026-12-29】この端末で実際に観測したタッチ時刻のズレを
+     設定画面に出す（evTs の stampDiag。実機のズレ幅を測るための表示） */
+  var dg = $("sifDiag");
+  if (dg && typeof stampDiag !== "undefined"){
+    dg.textContent = stampDiag.n > 0
+      ? "入力診断（この端末の実測）：タッチ時刻のズレ最大 " + stampDiag.maxAge + " ms／補正 " + (stampDiag.sub + stampDiag.floor) + " 回"
+      : "入力診断：まだ実測がありません（ライブを遊ぶと数えます）";
+  }
 }
 /* スキル演出（本家の設定項目）：true=カットイン＋声／false=声のみ。既定は本家どおり演出あり。
    変更は次の発動から即反映され、セーブデータに保持される */
@@ -8930,21 +8939,41 @@ function contactUp(key, perfTs, isCancel){
   /* 何かが離れたら、相方を失った幽霊コンタクトが残っていないか回収する */
   reapOrphanContacts();
 }
-function resetContacts(){ contacts = {}; laneContacts = {}; recentPresses = []; primaryPath = null; pathSeen = { p: false, t: false }; contactSeq = 0; endedContacts = []; }
+function resetContacts(){ contacts = {}; laneContacts = {}; recentPresses = []; primaryPath = null; pathSeen = { p: false, t: false }; contactSeq = 0; endedContacts = []; stampFloor = 0; }
 function hitOverlay(e){ return !!(e.target.closest && (e.target.closest("#pauseOverlay") || e.target.closest("#failOverlay") || e.target.closest("#countOverlay"))); }
 function hitPauseBtnOffLane(e){ return !!(e.target.closest && e.target.closest("#pauseBtn")) && laneFromPoint(e.clientX, e.clientY) < 0; }
-/* 【iOS timeStamp 陳腐化対策 2026-12-29】iOS WebKit では複数指タッチ時に
+/* 【iOS timeStamp 陳腐化対策 2026-12-29・第2版】iOS WebKit では複数指タッチ時に
    イベントの timeStamp が「止まっている別の指」の最終活動時刻で固定される
    既知バグがある（WebKit bugs 337359/337362）。判定は e.timeStamp から
    触れた瞬間の曲時刻を算出するため、ロング保持中の他指タップが過去時刻で
    判定されて消えていた（再現スイート repro_stalestamp.mjs S1/S2）。
-   対策：受信時刻（performance.now()）と比べて不自然に古い／未来の
-   timeStamp は信用せず、受信時刻で代用する。通常環境の timeStamp は
-   受信とほぼ同時なので、この代用は正常系では発動しない */
+   第1版（stamp1）は 400ms より古い刻印だけを受信時刻で代用したが、先生の
+   実機では不十分だった（2026-12-29 10:03 判定）。判定窓は最速譜面で
+   MISS ±256ms（EXPERT 既定）しかなく、150〜400ms の陳腐化は素通りして
+   タップ消失・早離し MISS を起こす（再現スイート repro_stalestamp2.mjs
+   S4/S5 で stamp1 に対して再現済み）。
+   第2版の対策は2段：
+   ・単調床（stampFloor）：イベントは物理的な発生順に届くため、既に届いた
+     イベントより古い刻印はあり得ない。ライブ中に見た最大の補正済み刻印を
+     床とし、それより古い刻印は床まで引き上げる。
+   ・代用閾値を 150ms に詰める：床でも救えない陳腐化（保持指の最終活動の
+     直後に来たタップ等）は受信時刻で代用し、誤差を配送遅延分（通常
+     数十ms）まで縮める。150ms 以内の配送遅延の正しい刻印は従来どおり
+     刻印で判定する（メインスレッドの詰まり補正を維持）。
+   あわせて実機計測用に、観測した刻印のズレ（最大値と補正回数）を
+   stampDiag に数え、設定画面に表示する */
+var stampFloor = 0;
+var stampDiag = { n: 0, sub: 0, floor: 0, maxAge: 0 };
 function evTs(e){
   var ts = e && e.timeStamp;
   var nowP = performance.now();
-  if (typeof ts !== "number" || !(ts > 0) || ts > nowP + 50 || nowP - ts > 400) return nowP;
+  if (typeof ts !== "number" || !(ts > 0) || ts > nowP + 50){ stampDiag.n++; stampDiag.sub++; return nowP; }
+  var age = nowP - ts;
+  stampDiag.n++;
+  if (age > stampDiag.maxAge) stampDiag.maxAge = Math.round(age);
+  if (ts < stampFloor){ ts = stampFloor; stampDiag.floor++; }
+  if (nowP - ts > 150){ ts = nowP; stampDiag.sub++; }
+  if (ts > stampFloor) stampFloor = ts;
   return ts;
 }
 stage.addEventListener("pointerdown", function(e){
