@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="light" />
-    <meta name="sif-build" content="2026-12-29-missrec1" />
+    <meta name="sif-build" content="2026-12-30-drawlight1" />
     <link rel="icon" href="data:," />
     <title>スクフェス風リズムゲーム</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -507,22 +507,33 @@
       #view-live{ padding:0; }
       #stageWrap{
         position:relative; flex:1; overflow:hidden; touch-action:none; user-select:none; -webkit-user-select:none;
+      }
+      /* ステージ背景は専用レイヤー #stageBg に分離した（2026-12-30 描画軽量化）。
+         以前は背景グラデーション／ライブ背景画像と、フィーバー時の
+         hue-rotate フィルターアニメーションが #stageWrap 自身に載っており、
+         フィルターがキャンバス・アイコン・HUD を含む子ツリー全体に毎フレーム
+         掛かっていた（実測でフィーバー中のフレーム間隔 p90 が悪化）。
+         背景だけを別レイヤーにしてフィルターは背景にだけ掛ける。光の筋
+         （旧 #stageWrap::before/::after）も背景装飾としてこのレイヤーへ移した
+         （位置・寸法・見た目は従来と同一）。 */
+      #stageBg{
+        position:absolute; inset:0; z-index:0; pointer-events:none;
         background:
           radial-gradient(ellipse 65% 40% at 50% -5%, rgba(255,255,255,.55), transparent 70%),
           radial-gradient(ellipse 100% 55% at 50% 112%, rgba(255,94,138,.4), transparent 70%),
           linear-gradient(180deg,#2b1e5e 0%,#5b2a86 52%,#b03a7d 100%);
       }
-      #stageWrap::before, #stageWrap::after{
+      #stageBg::before, #stageBg::after{
         content:""; position:absolute; top:-40px; width:110px; height:70%; opacity:.16; pointer-events:none;
         background:linear-gradient(180deg,#fff,transparent); clip-path:polygon(44% 0,56% 0,100% 100%,0 100%);
       }
-      #stageWrap::before{ left:6%; transform:rotate(9deg); }
-      #stageWrap::after{ right:6%; transform:rotate(-9deg); }
-      #stageWrap.fever{ animation:feverBg 1s linear infinite; }
+      #stageBg::before{ left:6%; transform:rotate(9deg); }
+      #stageBg::after{ right:6%; transform:rotate(-9deg); }
+      #stageWrap.fever #stageBg{ animation:feverBg 1s linear infinite; }
       @keyframes feverBg{
         0%{ filter:hue-rotate(0deg) brightness(1.12); } 50%{ filter:hue-rotate(40deg) brightness(1.3); } 100%{ filter:hue-rotate(0deg) brightness(1.12); }
       }
-      @media (prefers-reduced-motion: reduce){ #stageWrap.fever{ animation:none; } }
+      @media (prefers-reduced-motion: reduce){ #stageWrap.fever #stageBg{ animation:none; } }
       #cv{ position:absolute; inset:0; width:100%; height:100%; display:block; z-index:1; }
       .lane-icon{
         position:absolute; border-radius:50%; transform:translate(-50%,-50%);
@@ -1608,6 +1619,7 @@
         <!-- ライブ -->
         <section id="view-live" class="view">
           <div id="stageWrap">
+            <div id="stageBg"></div>
             <canvas id="cv"></canvas>
             <div id="laneIcons"></div>
             <div id="hud">
@@ -1814,7 +1826,7 @@
             <p>アクセサリーはロッテリーで手に入ります。コストはマスター実値で、本来の通貨種別がマスターに無いためラブカストーンで代用しています。</p>
             <div class="set-row"><button class="btn" onclick="openLottery()">ロッテリーを開く</button></div>
           </div>
-          <p style="font-size:12px;color:#6d6884;margin:8px 2px 0">バージョン：2026-12-29-missrec1</p>
+          <p style="font-size:12px;color:#6d6884;margin:8px 2px 0">バージョン：2026-12-30-drawlight1</p>
           <p id="sifDiag" style="font-size:12px;color:#6d6884;margin:2px 2px 0">入力診断：—</p>
           <p id="sifMiss" style="font-size:12px;color:#6d6884;margin:2px 2px 0;white-space:pre-line">MISS記録：—</p>
           <p style="margin:4px 2px 0"><button class="btn sub" style="font-size:12px;min-height:32px;padding:4px 12px" onclick="clearMissRec()">MISS記録を消す</button></p>
@@ -1921,7 +1933,7 @@
 
 <script>
 "use strict";
-var SIF_BUILD = "2026-12-29-missrec1";
+var SIF_BUILD = "2026-12-30-drawlight1";
 /* 【版チェック 2026-12-29】読み込み時に version.json を取得し、版が違えば更新バナーを出す。失敗時は何もしない */
 (function(){
   try {
@@ -7514,7 +7526,7 @@ function resetCutinDisplay(){
    LIVE_BG（live_setting_m → asset_background_m の実対応）から引き、読めた場合だけ差し替える。
    読めない場合は従来のグラデーションのまま */
 function applyLiveBg(song, diff){
-  var sw = $("stageWrap");
+  var sw = $("stageBg");
   if (!sw) return;
   clearLiveBg();
   var tbl = LIVE_BG[String(song.tid)];
@@ -7532,7 +7544,7 @@ function applyLiveBg(song, diff){
   img.src = url;
 }
 function clearLiveBg(){
-  var sw = $("stageWrap");
+  var sw = $("stageBg");
   if (!sw) return;
   sw.style.backgroundImage = "";
   sw.style.backgroundSize = "";
